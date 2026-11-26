@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Currency;
 use App\Enums\ProviderCapability;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,6 +17,7 @@ class PaymentProvider extends Model
             'enabled' => 'boolean',
             'capabilities' => 'array',
             'supports_usd' => 'boolean',
+            'collection_currencies' => 'array',
             'priority' => 'integer',
         ];
     }
@@ -36,6 +38,17 @@ class PaymentProvider extends Model
     public function supports(ProviderCapability $capability): bool
     {
         return in_array($capability->value, $this->capabilityList(), true);
+    }
+
+    public function supportsCollectionCurrency(Currency $currency): bool
+    {
+        $supported = $this->collection_currencies;
+
+        if (! is_array($supported) || $supported === []) {
+            return $currency === Currency::NGN;
+        }
+
+        return in_array($currency->value, $supported, true);
     }
 
     public function isSandbox(): bool

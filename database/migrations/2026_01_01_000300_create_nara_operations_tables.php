@@ -17,6 +17,7 @@ return new class extends Migration
             $table->string('mode')->default('sandbox');
             $table->json('capabilities')->nullable();
             $table->boolean('supports_usd')->default(false);
+            $table->json('collection_currencies')->nullable();
             $table->unsignedSmallInteger('priority')->default(0);
             $table->text('notes')->nullable();
             $table->timestamps();

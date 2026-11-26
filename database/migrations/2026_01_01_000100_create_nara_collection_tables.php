@@ -26,7 +26,7 @@ return new class extends Migration
             $table->timestamp('effective_to')->nullable();
             $table->timestamps();
 
-            $table->index(['settlement_currency', 'collection_currency', 'active']);
+            $table->index(['settlement_currency', 'collection_currency', 'active'], 'commission_rules_lookup_index');
         });
 
         Schema::create('banks', function (Blueprint $table): void {
@@ -72,8 +72,9 @@ return new class extends Migration
             $table->text('public_token_encrypted');
             $table->string('secure_token_hash', 64)->unique();
             $table->string('collection_currency', 3);
-            $table->unsignedBigInteger('collection_amount_minor');
-            $table->decimal('collection_amount', 20, 2);
+            $table->unsignedBigInteger('collection_amount_minor')->nullable();
+            $table->decimal('collection_amount', 20, 2)->nullable();
+            $table->boolean('is_open_amount')->default(false)->index();
             $table->string('settlement_currency', 3)->default('NGN');
             $table->unsignedBigInteger('settlement_amount_minor')->nullable();
             $table->decimal('settlement_amount', 20, 2)->nullable();

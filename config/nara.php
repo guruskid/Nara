@@ -21,10 +21,15 @@ return [
 
     'active_provider' => env('NARA_PAYMENT_PROVIDER', 'sandbox'),
 
-    'collection_currencies' => [
-        'NGN' => true,
-        'USD' => env('NARA_USD_COLLECTIONS_ENABLED', false),
-    ],
+    'force_https' => env('NARA_FORCE_HTTPS', true),
+
+    'collection_currencies' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env(
+            'NARA_ENABLED_COLLECTION_CURRENCIES',
+            'NGN,USD,GHS,KES,ZAR,XOF,XAF,EGP,MAD,TZS,UGX,RWF,ZMW,MZN,BWP,NAD,MWK,AOA,ETB,DZD,TND,LYD,SDG,SSP,SOS,DJF,ERN,GMD,GNF,LRD,SLE,CVE,STN,MRU,CDF,BIF,KMF,MGA,MUR,SCR,SZL,LSL,ZWL'
+        ))
+    ))),
 
     'limits' => [
         'NGN' => [
@@ -34,6 +39,10 @@ return [
         'USD' => [
             'min_minor' => (int) env('NARA_USD_MIN_MINOR', 500),
             'max_minor' => (int) env('NARA_USD_MAX_MINOR', 1000000),
+        ],
+        'AFRICA' => [
+            'min_minor' => (int) env('NARA_AFRICA_MIN_MINOR', 1000),
+            'max_minor' => (int) env('NARA_AFRICA_MAX_MINOR', 5000000000),
         ],
     ],
 
@@ -97,6 +106,54 @@ return [
         'enabled' => env('NARA_SANDBOX_ENABLED', env('APP_ENV') !== 'production'),
         'webhook_secret' => env('NARA_SANDBOX_WEBHOOK_SECRET', 'sandbox-webhook-secret'),
         'usd_rate' => env('NARA_SANDBOX_USD_NGN_RATE', '1500.00000000'),
+        // Test-only reference rates for the sandbox provider. Never used in production.
+        'rates' => [
+            'NGN' => '1.00000000',
+            'USD' => (string) env('NARA_SANDBOX_USD_NGN_RATE', '1500.00000000'),
+            'GBP' => '1900.00000000',
+            'EUR' => '1620.00000000',
+            'GHS' => '98.00000000',
+            'KES' => '11.60000000',
+            'ZAR' => '82.00000000',
+            'XOF' => '2.50000000',
+            'XAF' => '2.50000000',
+            'EGP' => '30.50000000',
+            'MAD' => '150.00000000',
+            'TZS' => '0.58000000',
+            'UGX' => '0.40000000',
+            'RWF' => '1.10000000',
+            'ZMW' => '55.00000000',
+            'MZN' => '23.50000000',
+            'BWP' => '110.00000000',
+            'NAD' => '82.00000000',
+            'MWK' => '0.86000000',
+            'AOA' => '1.80000000',
+            'ETB' => '27.00000000',
+            'DZD' => '11.20000000',
+            'TND' => '480.00000000',
+            'LYD' => '310.00000000',
+            'SDG' => '2.50000000',
+            'SSP' => '1.30000000',
+            'SOS' => '2.60000000',
+            'DJF' => '8.40000000',
+            'ERN' => '100.00000000',
+            'GMD' => '21.00000000',
+            'GNF' => '0.17000000',
+            'LRD' => '7.70000000',
+            'SLE' => '75.00000000',
+            'CVE' => '14.80000000',
+            'STN' => '67.00000000',
+            'MRU' => '38.00000000',
+            'CDF' => '0.55000000',
+            'BIF' => '0.52000000',
+            'KMF' => '3.30000000',
+            'MGA' => '0.33000000',
+            'MUR' => '32.00000000',
+            'SCR' => '105.00000000',
+            'SZL' => '82.00000000',
+            'LSL' => '82.00000000',
+            'ZWL' => '4.60000000',
+        ],
     ],
 
     'compliance' => [

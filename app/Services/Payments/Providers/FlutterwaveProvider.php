@@ -24,7 +24,6 @@ use App\Services\Payments\DTO\WebhookVerificationResult;
 use App\Services\Payments\Exceptions\PaymentProviderException;
 use App\Support\Money;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 
 /**
  * Flutterwave v3 integration.
@@ -43,6 +42,10 @@ final class FlutterwaveProvider extends AbstractProvider
     {
         if ($request->currency !== Currency::NGN || ! $this->capabilities()->supports(ProviderCapability::NgnVirtualAccount)) {
             $this->unsupported(ProviderCapability::NgnVirtualAccount);
+        }
+
+        if ($request->expectedAmount === null) {
+            $this->unsupported(ProviderCapability::OpenAmount);
         }
 
         $this->requireConfig('secret_key');

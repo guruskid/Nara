@@ -2,6 +2,7 @@
 
 namespace App\Services\Payments\Providers;
 
+use App\Enums\Currency;
 use App\Enums\ProviderCapability;
 use App\Models\PaymentProvider;
 use App\Services\Payments\Contracts\PaymentProviderInterface;
@@ -11,7 +12,6 @@ use App\Services\Payments\Exceptions\ProviderTimeoutException;
 use App\Services\Payments\Exceptions\UnsupportedCapabilityException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Log;
 abstract class AbstractProvider implements PaymentProviderInterface
 {
     /**
-     * @param array<string, mixed> $config
+     * @param  array<string, mixed>  $config
      */
     public function __construct(
         protected readonly PaymentProvider $provider,
@@ -48,6 +48,23 @@ abstract class AbstractProvider implements PaymentProviderInterface
         return ProviderCapabilities::fromModel($this->provider);
     }
 
+    public function providerSupportsCurrency(Currency $currency): bool
+    {
+        return $this->provider->supportsCollectionCurrency($currency);
+    }
+
+    /**
+     * @return array<int, Currency>
+     */
+    public function supportedCollectionCurrencies(): array
+    {
+        return collect($this->provider->collection_currencies ?? [])
+            ->map(fn (mixed $value): ?Currency => Currency::tryFrom((string) $value))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
     /**
      * @return array<string, string>
      */
@@ -59,7 +76,7 @@ abstract class AbstractProvider implements PaymentProviderInterface
     }
 
     /**
-     * @param array<string, mixed> $query
+     * @param  array<string, mixed>  $query
      */
     protected function get(string $path, array $query = []): array
     {
@@ -67,7 +84,7 @@ abstract class AbstractProvider implements PaymentProviderInterface
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     protected function post(string $path, array $data = []): array
     {
@@ -75,7 +92,7 @@ abstract class AbstractProvider implements PaymentProviderInterface
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     protected function put(string $path, array $data = []): array
     {
@@ -88,7 +105,7 @@ abstract class AbstractProvider implements PaymentProviderInterface
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     private function send(string $method, string $path, array $data = []): array
@@ -168,7 +185,7 @@ abstract class AbstractProvider implements PaymentProviderInterface
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     protected function redact(array $data): array
@@ -183,7 +200,7 @@ abstract class AbstractProvider implements PaymentProviderInterface
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     protected function requireConfig(string ...$keys): void
     {

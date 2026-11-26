@@ -2,10 +2,15 @@
 
 namespace App\Services\Settlements;
 
+use App\Enums\CollectionStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PayoutStatus;
 use App\Enums\SettlementStatus;
+use App\Events\SettlementCompleted;
+use App\Events\SettlementFailed;
+use App\Events\SettlementInitiated;
 use App\Models\PaymentOrder;
+use App\Models\PaymentOrderEvent;
 use App\Models\Payout;
 use App\Models\Settlement;
 use App\Support\Money;
@@ -53,15 +58,20 @@ final class SettlementService
                 return $settlement;
             }
 
-            $gross = $locked->collectionMoney();
-            $providerFee = $locked->providerFeeMoney();
+            $collection = $locked->collections()
+                ->whereIn('status', [CollectionStatus::Received->value, CollectionStatus::Confirmed->value])
+                ->latest('id')
+                ->first();
+
+            $gross = $collection?->money() ?? $locked->collectionMoney();
+            $providerFee = $locked->isOpenAmount() ? null : $locked->providerFeeMoney();
             $breakdown = $this->commissions->calculateForOrder($locked, $gross, $providerFee);
 
             $settlement = Settlement::create([
                 'payment_order_id' => $locked->id,
                 'beneficiary_id' => $locked->beneficiary_id,
-                'gross_minor' => $invoiceGross = $breakdown->gross->minor,
-                'gross_currency' => $invoiceGrossCurrency = $breakdown->currency->value,
+                'gross_minor' => $breakdown->gross->minor,
+                'gross_currency' => $breakdown->currency->value,
                 'commission_minor' => $breakdown->commission->minor,
                 'provider_fee_minor' => $breakdown->providerFee->minor,
                 'net_minor' => $breakdown->net->minor,
@@ -137,6 +147,12 @@ final class SettlementService
             'initiated_at' => $settlement->initiated_at ?? now(),
             'attempts' => $settlement->attempts + 1,
         ]);
+
+        event(new SettlementInitiated(
+            $settlement->order()->firstOrFail(),
+            $settlement->refresh(),
+            $payout->refresh(),
+        ));
     }
 
     public function payoutSucceeded(Settlement $settlement, Payout $payout): void
@@ -173,7 +189,7 @@ final class SettlementService
 
             $this->ledger->payoutCompleted($order, $locked->netMoney(), $payout->provider_reference);
 
-            event(new \App\Events\SettlementCompleted($order->refresh(), $locked->refresh(), $payout->refresh()));
+            event(new SettlementCompleted($order->refresh(), $locked->refresh(), $payout->refresh()));
         });
     }
 
@@ -215,13 +231,13 @@ final class SettlementService
                 'reason' => $reason,
             ]);
 
-            event(new \App\Events\SettlementFailed($order->refresh(), $locked->refresh(), $payout->refresh(), $reason));
+            event(new SettlementFailed($order->refresh(), $locked->refresh(), $payout->refresh(), $reason));
         });
     }
 
     private function markEvent(PaymentOrder $order, string $type, string $description): void
     {
-        \App\Models\PaymentOrderEvent::create([
+        PaymentOrderEvent::create([
             'payment_order_id' => $order->id,
             'event_type' => $type,
             'description' => $description,

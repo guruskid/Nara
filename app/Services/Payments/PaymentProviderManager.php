@@ -64,6 +64,7 @@ final class PaymentProviderManager
 
         return $this->forCapability(
             $capability,
+            $currency,
             $this->settingSlug('collection_provider_'.$currency->value),
             $this->settingSlug('collection_provider'),
         );
@@ -73,6 +74,7 @@ final class PaymentProviderManager
     {
         return $this->forCapability(
             ProviderCapability::Payout,
+            $currency,
             $this->settingSlug('payout_provider_'.$currency->value),
             $this->settingSlug('payout_provider'),
         );
@@ -82,6 +84,7 @@ final class PaymentProviderManager
     {
         return $this->forCapability(
             ProviderCapability::BankVerification,
+            null,
             $this->settingSlug('verification_provider'),
         );
     }
@@ -90,8 +93,39 @@ final class PaymentProviderManager
     {
         return $this->forCapability(
             ProviderCapability::Conversion,
+            null,
             $this->settingSlug('conversion_provider'),
         );
+    }
+
+    public function providerSupportsCurrency(Currency $currency): bool
+    {
+        return $this->driver()->providerSupportsCurrency($currency);
+    }
+
+    public function supportsCollection(Currency $currency): bool
+    {
+        try {
+            $this->forCollection($currency);
+
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @return array<int, Currency>
+     */
+    public function supportedCollectionCurrencies(): array
+    {
+        $supported = [];
+
+        foreach ($this->enabled() as $provider) {
+            $supported = array_merge($supported, $provider->supportedCollectionCurrencies());
+        }
+
+        return array_values(array_unique($supported, SORT_REGULAR));
     }
 
     /**
@@ -131,7 +165,7 @@ final class PaymentProviderManager
         return $slugs;
     }
 
-    private function forCapability(ProviderCapability $capability, ?string ...$preferred): PaymentProviderInterface
+    private function forCapability(ProviderCapability $capability, ?Currency $currency = null, ?string ...$preferred): PaymentProviderInterface
     {
         $candidates = array_values(array_filter($preferred));
 
@@ -149,11 +183,11 @@ final class PaymentProviderManager
             try {
                 $driver = $this->driver($slug);
 
-                if ($driver->capabilities()->supports($capability)) {
+                if ($driver->capabilities()->supports($capability) && ($currency === null || $driver->providerSupportsCurrency($currency))) {
                     return $driver;
                 }
 
-                $errors[] = "{$slug} does not support {$capability->label()}.";
+                $errors[] = "{$slug} does not support {$capability->label()}".($currency ? ' for '.$currency->value : '').'.';
             } catch (PaymentProviderException $exception) {
                 $errors[] = $exception->getMessage();
             }
@@ -178,7 +212,7 @@ final class PaymentProviderManager
     }
 
     /**
-     * @param array<string, mixed> $definition
+     * @param  array<string, mixed>  $definition
      */
     private function providerModel(string $slug, array $definition): PaymentProvider
     {
@@ -204,8 +238,21 @@ final class PaymentProviderManager
             'mode' => app()->environment('production') ? 'live' : 'sandbox',
             'capabilities' => $this->defaultCapabilities($slug),
             'supports_usd' => false,
+            'collection_currencies' => $this->defaultCollectionCurrencies($slug),
             'priority' => 0,
         ]);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function defaultCollectionCurrencies(string $slug): array
+    {
+        return match ($slug) {
+            'sandbox' => array_map(fn (Currency $currency): string => $currency->value, Currency::collectionCurrencies()),
+            'monnify', 'flutterwave' => ['NGN'],
+            default => [],
+        };
     }
 
     /**
@@ -216,9 +263,9 @@ final class PaymentProviderManager
         return match ($slug) {
             'sandbox' => [
                 'ngn_virtual_account', 'usd_virtual_account', 'bank_verification', 'payout',
-                'conversion', 'refund', 'expire_virtual_account', 'exact_amount', 'custom_expiry',
+                'conversion', 'refund', 'expire_virtual_account', 'exact_amount', 'open_amount', 'custom_expiry',
             ],
-            'monnify' => ['ngn_virtual_account', 'bank_verification', 'payout'],
+            'monnify' => ['ngn_virtual_account', 'bank_verification', 'payout', 'open_amount'],
             'flutterwave' => ['ngn_virtual_account', 'bank_verification', 'payout', 'refund', 'exact_amount'],
             'fincra' => ['bank_verification', 'payout', 'conversion'],
             default => [],

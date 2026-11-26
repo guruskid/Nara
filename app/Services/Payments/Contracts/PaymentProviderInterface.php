@@ -2,6 +2,7 @@
 
 namespace App\Services\Payments\Contracts;
 
+use App\Enums\Currency;
 use App\Models\VirtualAccount;
 use App\Services\Payments\DTO\BankVerificationRequest;
 use App\Services\Payments\DTO\BankVerificationResult;
@@ -31,6 +32,13 @@ interface PaymentProviderInterface
 
     public function capabilities(): ProviderCapabilities;
 
+    public function providerSupportsCurrency(Currency $currency): bool;
+
+    /**
+     * @return array<int, Currency>
+     */
+    public function supportedCollectionCurrencies(): array;
+
     public function createVirtualAccount(VirtualAccountRequest $request): VirtualAccountResult;
 
     public function verifyBankAccount(BankVerificationRequest $request): BankVerificationResult;
@@ -52,7 +60,7 @@ interface PaymentProviderInterface
     public function verifyWebhook(Request $request): WebhookVerificationResult;
 
     /**
-     * @param array<string, mixed> $payload
+     * @param  array<string, mixed>  $payload
      */
     public function parseWebhook(array $payload): ProviderWebhookEvent;
 }

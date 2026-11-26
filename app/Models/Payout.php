@@ -20,6 +20,7 @@ class Payout extends Model
             'status' => PayoutStatus::class,
             'currency' => Currency::class,
             'amount_minor' => 'integer',
+            'client_reference' => 'string',
             'attempts' => 'integer',
             'last_checked_at' => 'datetime',
             'requested_at' => 'datetime',

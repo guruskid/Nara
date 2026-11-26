@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\ApiClient;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Symfony\Component\HttpFoundation\Response;
+
+class AuthenticateApiClient
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        $rawKey = (string) ($request->header('X-API-Key') ?: $request->bearerToken());
+
+        if ($rawKey === '') {
+            return response()->json([
+                'message' => 'Missing API key. Send X-API-Key or Authorization: Bearer <key>.',
+            ], 401);
+        }
+
+        $client = ApiClient::findByRawKey($rawKey);
+
+        if ($client === null) {
+            return response()->json(['message' => 'Invalid or inactive API key.'], 401);
+        }
+
+        $limiterKey = 'api-client:'.$client->id.':'.($request->ip() ?? 'unknown');
+
+        if (! RateLimiter::attempt($limiterKey, max(1, $client->rate_limit_per_minute), fn (): bool => true, 60)) {
+            return response()->json([
+                'message' => 'API rate limit exceeded.',
+                'limit_per_minute' => $client->rate_limit_per_minute,
+            ], 429)->header('Retry-After', '60');
+        }
+
+        $client->forceFill([
+            'last_used_at' => now(),
+            'last_used_ip' => $request->ip(),
+        ])->saveQuietly();
+
+        $request->attributes->set('api_client', $client);
+
+        return $next($request);
+    }
+}

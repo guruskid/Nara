@@ -1,5 +1,11 @@
 <?php
 
+use App\Http\Middleware\AuthenticateApiClient;
+use App\Http\Middleware\EnsureAdminMfa;
+use App\Http\Middleware\EnsureAdminRole;
+use App\Http\Middleware\EnsureDeveloper;
+use App\Http\Middleware\EnsureNotInMaintenance;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -8,11 +14,24 @@ use Illuminate\Http\Request;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->trustProxies(at: '*');
+        $middleware->redirectGuestsTo(fn (Request $request): string => $request->is('admin') || $request->is('admin/*') ? route('admin.login') : ($request->is('developer') || $request->is('developer/*') ? route('login') : route('home')));
+        $middleware->append(SecurityHeaders::class);
+        $middleware->alias([
+            'admin.mfa' => EnsureAdminMfa::class,
+            'api.client' => AuthenticateApiClient::class,
+            'developer' => EnsureDeveloper::class,
+            'admin.role' => EnsureAdminRole::class,
+            'maintenance' => EnsureNotInMaintenance::class,
+        ]);
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/*',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

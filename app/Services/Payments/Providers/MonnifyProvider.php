@@ -76,7 +76,7 @@ final class MonnifyProvider extends AbstractProvider
             providerReference: (string) ($body['accountReference'] ?? $request->orderReference),
             expiresAt: $request->expiresAt,
             instructions: [
-                'Transfer the exact amount to the reserved account shown.',
+                $request->expectedAmount !== null ? 'Transfer the exact amount to the reserved account shown.' : 'Transfer any amount to the reserved account. Monnify does not enforce the amount at account level.',
                 'Monnify account numbers do not enforce a time expiry. NARA closes the order at the displayed time and reconciles any late transfer.',
             ],
             raw: $response,
@@ -294,7 +294,7 @@ final class MonnifyProvider extends AbstractProvider
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     private function authenticatedPost(string $path, array $data): array
@@ -303,7 +303,7 @@ final class MonnifyProvider extends AbstractProvider
     }
 
     /**
-     * @param array<string, mixed> $query
+     * @param  array<string, mixed>  $query
      * @return array<string, mixed>
      */
     private function authenticatedGet(string $path, array $query = []): array
@@ -312,7 +312,7 @@ final class MonnifyProvider extends AbstractProvider
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     private function sendAuthenticated(string $method, string $path, array $data): array

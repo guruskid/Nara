@@ -29,11 +29,11 @@ class Commission extends Model
 
     public function order(): BelongsTo
     {
-        return $this->belongsTo(PaymentOrder::class);
+        return $this->belongsTo(PaymentOrder::class, 'payment_order_id');
     }
 
     public function rule(): BelongsTo
     {
-        return $this->belongsTo(CommissionRule::class);
+        return $this->belongsTo(CommissionRule::class, 'commission_rule_id');
     }
 }

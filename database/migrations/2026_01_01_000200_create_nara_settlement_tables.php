@@ -35,6 +35,7 @@ return new class extends Migration
             $table->foreignId('settlement_id')->constrained('settlements')->restrictOnDelete();
             $table->string('provider');
             $table->string('provider_reference')->index();
+            $table->string('client_reference')->unique();
             $table->string('idempotency_key')->unique();
             $table->unsignedBigInteger('amount_minor');
             $table->string('currency', 3);
@@ -68,7 +69,7 @@ return new class extends Migration
             $table->json('payload')->nullable();
             $table->timestamps();
 
-            $table->index(['source_currency', 'destination_currency', 'status']);
+            $table->index(['source_currency', 'destination_currency', 'status'], 'currency_quotes_pair_status_index');
         });
 
         Schema::create('currency_conversions', function (Blueprint $table): void {

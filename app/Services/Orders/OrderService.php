@@ -5,7 +5,6 @@ namespace App\Services\Orders;
 use App\Enums\Currency;
 use App\Enums\OrderStatus;
 use App\Enums\ProviderCapability;
-use App\Enums\SettlementStatus;
 use App\Events\OrderCreated;
 use App\Models\PaymentOrder;
 use App\Models\VirtualAccount;
@@ -44,7 +43,8 @@ final class OrderService
      *     customer_note?: string|null,
      *     bank_code: string,
      *     account_number: string,
-     *     terms_accepted: bool
+     *     terms_accepted: bool,
+     *     api_client_id?: int|null
      * } $data
      */
     public function create(array $data): OrderCreationResult
@@ -76,8 +76,12 @@ final class OrderService
             throw ValidationException::withMessages(['amount' => 'NARA is temporarily not accepting new payment requests. Please try again shortly.']);
         }
 
-        $amount = Money::fromDecimal((string) $data['amount'], $collectionCurrency);
-        $this->assertWithinLimits($amount);
+        $isOpenAmount = blank($data['amount'] ?? null);
+        $amount = $isOpenAmount ? null : Money::fromDecimal((string) $data['amount'], $collectionCurrency);
+
+        if ($amount !== null) {
+            $this->assertWithinLimits($amount);
+        }
 
         $expiryOptions = $this->settings->expiryOptions();
         $expiryMinutes = (int) $data['expiry_minutes'];
@@ -97,6 +101,18 @@ final class OrderService
             ]);
         }
 
+        if (! $collectionProvider->providerSupportsCurrency($collectionCurrency)) {
+            throw ValidationException::withMessages([
+                'collection_currency' => 'The active provider does not support '.$collectionCurrency->value.' collection yet. '.$this->supportedCurrencyHint(),
+            ]);
+        }
+
+        if ($isOpenAmount && ! $collectionProvider->capabilities()->supports(ProviderCapability::OpenAmount)) {
+            throw ValidationException::withMessages([
+                'amount' => 'The active provider requires a fixed collection amount. Enter an amount or contact support for open-amount collection.',
+            ]);
+        }
+
         $beneficiary = $this->beneficiaries->verifyAndStore([
             'bank_code' => (string) $data['bank_code'],
             'bank_name' => (string) ($data['bank_name'] ?? ''),
@@ -104,7 +120,9 @@ final class OrderService
             'country' => 'NG',
         ], $settlementCurrency);
 
-        $estimate = $this->pricing->estimate($collectionCurrency, $settlementCurrency, $amount);
+        $estimate = $amount === null
+            ? $this->pricing->openEstimate($collectionCurrency, $settlementCurrency)
+            : $this->pricing->estimate($collectionCurrency, $settlementCurrency, $amount);
 
         $managementToken = SecureToken::generate();
         $publicToken = SecureToken::generate();
@@ -117,19 +135,21 @@ final class OrderService
             'public_token_encrypted' => $publicToken,
             'secure_token_hash' => SecureToken::hash($managementToken),
             'collection_currency' => $collectionCurrency->value,
-            'collection_amount_minor' => $amount->minor,
-            'collection_amount' => $amount->toDecimal(),
+            'collection_amount_minor' => $amount?->minor,
+            'collection_amount' => $amount?->toDecimal(),
+            'is_open_amount' => $isOpenAmount,
             'settlement_currency' => $settlementCurrency->value,
-            'settlement_amount_minor' => $estimate->net->minor,
-            'settlement_amount' => $estimate->net->toDecimal(),
-            'exchange_rate' => $estimate->rate,
+            'settlement_amount_minor' => $isOpenAmount ? null : $estimate->net->minor,
+            'settlement_amount' => $isOpenAmount ? null : $estimate->net->toDecimal(),
+            'exchange_rate' => $isOpenAmount ? null : $estimate->rate,
             'beneficiary_id' => $beneficiary->id,
+            'api_client_id' => $data['api_client_id'] ?? null,
             'payment_provider' => $collectionProvider->slug(),
-            'commission_amount_minor' => $estimate->commission()->minor,
+            'commission_amount_minor' => $isOpenAmount ? 0 : $estimate->commission()->minor,
             'commission_currency' => $settlementCurrency->value,
-            'provider_fee_minor' => $estimate->providerFee()->minor,
+            'provider_fee_minor' => $isOpenAmount ? 0 : $estimate->providerFee()->minor,
             'provider_fee_currency' => $settlementCurrency->value,
-            'net_settlement_amount_minor' => $estimate->net->minor,
+            'net_settlement_amount_minor' => $isOpenAmount ? null : $estimate->net->minor,
             'commission_rule_id' => $estimate->breakdown->commissionRuleId,
             'commission_snapshot' => $estimate->toArray(),
             'status' => OrderStatus::AwaitingPayment->value,
@@ -154,7 +174,8 @@ final class OrderService
         }
 
         $this->events->record($order, 'order.created', 'Payment request created.', 'creator', null, [
-            'amount' => $amount->toDecimal(),
+            'amount' => $amount?->toDecimal(),
+            'open_amount' => $isOpenAmount,
             'currency' => $collectionCurrency->value,
             'expires_at' => $expiresAt->toIso8601String(),
         ]);
@@ -297,6 +318,17 @@ final class OrderService
                 'amount' => 'The maximum amount for '.$amount->currency->value.' is '.Money::fromMinor($limits['max_minor'], $amount->currency)->format().'.',
             ]);
         }
+    }
+
+    private function supportedCurrencyHint(): string
+    {
+        $supported = collect($this->providers->supportedCollectionCurrencies());
+        $currencies = array_map(
+            fn (Currency $currency): string => $currency->value,
+            array_filter($this->settings->collectionCurrencies(), fn (Currency $currency): bool => $supported->contains($currency)),
+        );
+
+        return $currencies === [] ? 'No collection currencies are currently available.' : 'Currently available: '.implode(', ', $currencies).'.';
     }
 
     private function uniqueReference(): string

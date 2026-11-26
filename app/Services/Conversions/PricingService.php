@@ -3,6 +3,7 @@
 namespace App\Services\Conversions;
 
 use App\Enums\Currency;
+use App\Enums\ProviderCapability;
 use App\Services\Payments\Exceptions\UnsupportedCapabilityException;
 use App\Support\CommissionBreakdown;
 use App\Support\CommissionEngine;
@@ -15,6 +16,23 @@ final class PricingService
         private readonly CommissionEngine $commission,
         private readonly CurrencyConversionService $conversions,
     ) {}
+
+    public function openEstimate(Currency $collectionCurrency, Currency $settlementCurrency): PricingEstimate
+    {
+        $rule = $this->commission->ruleFor($settlementCurrency, $collectionCurrency);
+        $zero = Money::zero($settlementCurrency);
+        $breakdown = $this->commission->calculate($settlementCurrency, $zero, $rule, $collectionCurrency);
+
+        return new PricingEstimate(
+            settlementCurrency: $settlementCurrency,
+            gross: $zero,
+            breakdown: $breakdown,
+            net: $zero,
+            rate: null,
+            quote: null,
+            rule: $rule,
+        );
+    }
 
     public function estimate(Currency $collectionCurrency, Currency $settlementCurrency, Money $amount): PricingEstimate
     {
@@ -36,7 +54,7 @@ final class PricingService
         if ($settlementCurrency !== Currency::NGN) {
             throw new UnsupportedCapabilityException(
                 'pricing',
-                \App\Enums\ProviderCapability::Conversion,
+                ProviderCapability::Conversion,
                 'Only NGN settlement is currently available for cross-currency collection.',
             );
         }

@@ -28,6 +28,7 @@ class AdminUser extends Authenticatable
             'mfa_secret_encrypted' => 'encrypted',
             'mfa_recovery_codes_encrypted' => 'encrypted:array',
             'mfa_enabled' => 'boolean',
+            'mfa_email_enabled' => 'boolean',
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
         ];
@@ -64,6 +65,11 @@ class AdminUser extends Authenticatable
     public function canViewSensitiveData(): bool
     {
         return $this->role->canViewSensitiveData();
+    }
+
+    public function hasMfa(): bool
+    {
+        return $this->mfa_enabled || $this->mfa_email_enabled;
     }
 
     public function initials(): string

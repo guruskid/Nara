@@ -24,11 +24,11 @@ class Refund extends Model
 
     public function order(): BelongsTo
     {
-        return $this->belongsTo(PaymentOrder::class);
+        return $this->belongsTo(PaymentOrder::class, 'payment_order_id');
     }
 
     public function collection(): BelongsTo
     {
-        return $this->belongsTo(Collection::class);
+        return $this->belongsTo(Collection::class, 'collection_id');
     }
 }

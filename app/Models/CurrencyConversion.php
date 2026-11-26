@@ -30,12 +30,12 @@ class CurrencyConversion extends Model
 
     public function order(): BelongsTo
     {
-        return $this->belongsTo(PaymentOrder::class);
+        return $this->belongsTo(PaymentOrder::class, 'payment_order_id');
     }
 
     public function quote(): BelongsTo
     {
-        return $this->belongsTo(CurrencyQuote::class);
+        return $this->belongsTo(CurrencyQuote::class, 'currency_quote_id');
     }
 
     public function destinationMoney(): ?Money

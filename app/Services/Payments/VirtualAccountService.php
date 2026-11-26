@@ -2,6 +2,7 @@
 
 namespace App\Services\Payments;
 
+use App\Enums\Currency;
 use App\Enums\ProviderCapability;
 use App\Models\PaymentOrder;
 use App\Models\VirtualAccount;
@@ -22,10 +23,22 @@ final class VirtualAccountService
             throw new UnsupportedCapabilityException($provider->name(), ProviderCapability::UsdVirtualAccount);
         }
 
+        if ($order->isOpenAmount() && ! $provider->capabilities()->supports(ProviderCapability::OpenAmount)) {
+            throw new UnsupportedCapabilityException($provider->name(), ProviderCapability::OpenAmount);
+        }
+
+        if ($order->collection_currency !== Currency::NGN && ! $provider->providerSupportsCurrency($order->collection_currency)) {
+            throw new UnsupportedCapabilityException(
+                $provider->name(),
+                ProviderCapability::NgnVirtualAccount,
+                $provider->name().' does not support '.$order->collection_currency->value.' collection accounts.',
+            );
+        }
+
         $result = $provider->createVirtualAccount(new VirtualAccountRequest(
             orderReference: $order->public_reference,
             currency: $order->collection_currency,
-            expectedAmount: $order->collectionMoney(),
+            expectedAmount: $order->requestedMoney(),
             customerName: $order->creator_name,
             customerEmail: $order->creatorEmail(),
             customerPhone: $order->creatorPhone(),

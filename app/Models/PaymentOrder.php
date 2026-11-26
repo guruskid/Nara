@@ -35,6 +35,7 @@ class PaymentOrder extends Model
             'commission_currency' => Currency::class,
             'provider_fee_currency' => Currency::class,
             'collection_amount_minor' => 'integer',
+            'is_open_amount' => 'boolean',
             'settlement_amount_minor' => 'integer',
             'commission_amount_minor' => 'integer',
             'provider_fee_minor' => 'integer',
@@ -57,6 +58,11 @@ class PaymentOrder extends Model
     public function beneficiary(): BelongsTo
     {
         return $this->belongsTo(Beneficiary::class);
+    }
+
+    public function apiClient(): BelongsTo
+    {
+        return $this->belongsTo(ApiClient::class);
     }
 
     public function virtualAccount(): HasOne
@@ -133,7 +139,30 @@ class PaymentOrder extends Model
 
     public function collectionMoney(): Money
     {
+        return Money::fromMinor($this->collection_amount_minor ?? 0, $this->collection_currency);
+    }
+
+    public function requestedMoney(): ?Money
+    {
+        if ($this->is_open_amount || $this->collection_amount_minor === null) {
+            return null;
+        }
+
         return Money::fromMinor($this->collection_amount_minor, $this->collection_currency);
+    }
+
+    public function isOpenAmount(): bool
+    {
+        return (bool) $this->is_open_amount;
+    }
+
+    public function displayAmount(): string
+    {
+        if ($this->isOpenAmount() && $this->paid_at === null) {
+            return 'Open amount';
+        }
+
+        return $this->collectionMoney()->format();
     }
 
     public function settlementMoney(): ?Money

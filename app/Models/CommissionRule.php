@@ -60,17 +60,22 @@ class CommissionRule extends Model
 
     public function calculate(Money $gross): CommissionBreakdown
     {
-        $percentage = $this->type === CommissionType::Percentage || $this->type === CommissionType::PercentagePlusFixed
-            ? $gross->percentage($this->percentage_basis_points)
+        $percentageBasisPoints = (int) ($this->percentage_basis_points ?? 0);
+        $fixedAmountMinor = (int) ($this->fixed_amount_minor ?? 0);
+        $providerFeeBasisPoints = (int) ($this->provider_fee_basis_points ?? 0);
+        $type = $this->type ?? CommissionType::Percentage;
+
+        $percentage = $type === CommissionType::Percentage || $type === CommissionType::PercentagePlusFixed
+            ? $gross->percentage($percentageBasisPoints)
             : Money::zero($gross->currency);
 
-        $fixed = $this->type === CommissionType::Fixed || $this->type === CommissionType::PercentagePlusFixed
-            ? Money::fromMinor($this->fixed_amount_minor, $gross->currency)
+        $fixed = $type === CommissionType::Fixed || $type === CommissionType::PercentagePlusFixed
+            ? Money::fromMinor($fixedAmountMinor, $gross->currency)
             : Money::zero($gross->currency);
 
         $commission = $percentage->add($fixed);
 
-        $minimum = Money::fromMinor($this->min_commission_minor, $gross->currency);
+        $minimum = Money::fromMinor((int) ($this->min_commission_minor ?? 0), $gross->currency);
 
         if ($commission->compareTo($minimum) < 0) {
             $commission = $minimum;
@@ -88,7 +93,7 @@ class CommissionRule extends Model
             $commission = $gross;
         }
 
-        $providerFee = $gross->percentage($this->provider_fee_basis_points);
+        $providerFee = $gross->percentage($providerFeeBasisPoints);
         $net = $gross->subtract($commission)->subtract($providerFee);
 
         if ($net->isNegative()) {
@@ -102,10 +107,10 @@ class CommissionRule extends Model
             providerFee: $providerFee,
             net: $net,
             commissionRuleId: $this->id,
-            percentageBasisPoints: $this->percentage_basis_points,
-            fixedAmountMinor: $this->fixed_amount_minor,
-            commissionBasisPoints: $this->percentage_basis_points,
-            providerFeeBasisPoints: $this->provider_fee_basis_points,
+            percentageBasisPoints: $percentageBasisPoints,
+            fixedAmountMinor: $fixedAmountMinor,
+            commissionBasisPoints: $percentageBasisPoints,
+            providerFeeBasisPoints: $providerFeeBasisPoints,
         );
     }
 }

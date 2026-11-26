@@ -3,7 +3,6 @@
 namespace App\Services\Collections;
 
 use App\Enums\CollectionStatus;
-use App\Enums\Currency;
 use App\Enums\OrderStatus;
 use App\Events\PaymentMismatchDetected;
 use App\Events\PaymentReceived;
@@ -15,9 +14,9 @@ use App\Models\ProviderTransaction;
 use App\Models\WebhookEvent;
 use App\Services\Orders\OrderEventRecorder;
 use App\Services\Payments\DTO\ProviderWebhookEvent;
-use App\Services\Settings\LedgerService;
 use App\Services\Settlements\LedgerService as SettlementLedgerService;
 use App\Support\Money;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -100,23 +99,38 @@ final class CollectionService
             }
 
             $received = Money::fromMinor($event->amountMinor, $event->currency);
-            $expected = $locked->collectionMoney();
 
-            if ($received->compareTo($expected) !== 0) {
-                $attempt->update([
-                    'status' => 'mismatch',
-                    'failure_reason' => sprintf(
-                        'Expected %s but received %s.',
-                        $expected->format(),
-                        $received->format(),
-                    ),
-                ]);
+            if ($received->minor <= 0) {
+                $attempt->update(['status' => 'failed', 'failure_reason' => 'Payment amount must be greater than zero.']);
+                $this->markForReview($locked, 'Payment event contained a zero or negative amount.');
 
-                $this->markForReview($locked, 'Payment amount does not match the requested amount.');
+                return CollectionOutcome::FAILED;
+            }
 
-                event(new PaymentMismatchDetected($locked, $received));
+            if (! $locked->isOpenAmount()) {
+                $expected = $locked->collectionMoney();
 
-                return CollectionOutcome::MISMATCH;
+                if ($received->compareTo($expected) !== 0) {
+                    $attempt->update([
+                        'status' => 'mismatch',
+                        'failure_reason' => sprintf(
+                            'Expected %s but received %s.',
+                            $expected->format(),
+                            $received->format(),
+                        ),
+                    ]);
+
+                    $this->recordExceptionCollection($locked, $received, $event, $webhook->provider, CollectionStatus::Mismatch, 'Payment amount did not match the requested amount.');
+                    $this->markForReview($locked, 'Payment amount does not match the requested amount.');
+                    $this->events->record($locked, 'payment.mismatch', 'Payment received with a different amount; manual review required.', 'system', null, [
+                        'expected' => $expected->toDecimal(),
+                        'received' => $received->toDecimal(),
+                    ]);
+
+                    event(new PaymentMismatchDetected($locked, $received));
+
+                    return CollectionOutcome::MISMATCH;
+                }
             }
 
             if ($locked->status === OrderStatus::Expired || $locked->isExpired()) {
@@ -125,7 +139,12 @@ final class CollectionService
                     'failure_reason' => 'Payment arrived after the payment request expired.',
                 ]);
 
+                $this->recordExceptionCollection($locked, $received, $event, $webhook->provider, CollectionStatus::Late, 'Payment arrived after the request expired.');
                 $this->markForReview($locked, 'Late payment received after expiry.');
+                $this->events->record($locked, 'payment.late', 'Late payment recorded after expiry; manual reconciliation required.', 'system', null, [
+                    'amount' => $received->toDecimal(),
+                    'expired_at' => $locked->payment_expires_at->toIso8601String(),
+                ]);
 
                 event(new PaymentMismatchDetected($locked, $received));
 
@@ -138,7 +157,11 @@ final class CollectionService
                     'failure_reason' => 'Payment received for a closed order.',
                 ]);
 
+                $this->recordExceptionCollection($locked, $received, $event, $webhook->provider, CollectionStatus::Mismatch, 'Payment received for a closed order.');
                 $this->markForReview($locked, 'Payment received for a closed order.');
+                $this->events->record($locked, 'payment.closed_order', 'Payment recorded for a closed order; manual review required.', 'system', null, [
+                    'amount' => $received->toDecimal(),
+                ]);
 
                 return CollectionOutcome::FAILED;
             }
@@ -216,6 +239,32 @@ final class CollectionService
         });
     }
 
+    private function recordExceptionCollection(
+        PaymentOrder $order,
+        Money $received,
+        ProviderWebhookEvent $event,
+        string $provider,
+        CollectionStatus $status,
+        string $reason,
+    ): Collection {
+        $transactionId = $event->providerTransactionId ?: 'nara-'.substr(hash('sha256', $order->public_reference.($event->paidAt ?? '')), 0, 32);
+
+        return Collection::firstOrCreate(
+            ['provider' => $provider, 'provider_transaction_id' => $transactionId],
+            [
+                'payment_order_id' => $order->id,
+                'provider_reference' => $event->providerReference,
+                'amount_minor' => $received->minor,
+                'amount' => $received->toDecimal(),
+                'currency' => $received->currency->value,
+                'transaction_reference' => $order->public_reference,
+                'status' => $status->value,
+                'paid_at' => $event->paidAt ? Carbon::parse($event->paidAt) : now(),
+                'raw_payload' => array_merge($event->raw, ['exception_reason' => $reason]),
+            ],
+        );
+    }
+
     private function recordAcceptedCollection(
         PaymentOrder $order,
         Money $received,
@@ -237,15 +286,24 @@ final class CollectionService
                 'currency' => $received->currency->value,
                 'transaction_reference' => $order->public_reference,
                 'status' => CollectionStatus::Received->value,
-                'paid_at' => $event->paidAt ? now()->parse($event->paidAt) : now(),
+                'paid_at' => $event->paidAt ? Carbon::parse($event->paidAt) : now(),
                 'raw_payload' => $event->raw,
             ],
         );
 
         if (! $collection->wasRecentlyCreated) {
-            $attempt->update(['status' => 'duplicate', 'failure_reason' => 'Provider transaction already recorded.']);
+            if (! in_array($collection->status, [CollectionStatus::Late, CollectionStatus::Mismatch], true)) {
+                $attempt->update(['status' => 'duplicate', 'failure_reason' => 'Provider transaction already recorded.']);
 
-            return;
+                return;
+            }
+
+            $collection->update([
+                'status' => CollectionStatus::Received->value,
+                'provider_reference' => $event->providerReference,
+                'paid_at' => $event->paidAt ? Carbon::parse($event->paidAt) : now(),
+                'raw_payload' => $event->raw,
+            ]);
         }
 
         $attempt->update(['status' => 'accepted']);
@@ -254,6 +312,8 @@ final class CollectionService
             'status' => OrderStatus::Paid->value,
             'paid_at' => $collection->paid_at,
             'requires_review' => false,
+            'collection_amount_minor' => $received->minor,
+            'collection_amount' => $received->toDecimal(),
         ]);
 
         ProviderTransaction::create([

@@ -44,14 +44,11 @@ final class SettingService
      */
     public function collectionCurrencies(): array
     {
-        $enabled = $this->array('enabled_collection_currencies', array_keys(array_filter(
-            config('nara.collection_currencies', ['NGN' => true, 'USD' => false])
-        )));
-
+        $enabled = $this->array('enabled_collection_currencies', (array) config('nara.collection_currencies', ['NGN']));
         $currencies = [];
 
         foreach ($enabled as $currency) {
-            $enum = Currency::tryFrom((string) $currency);
+            $enum = Currency::tryFrom(strtoupper((string) $currency));
 
             if ($enum !== null && $this->isCurrencyEnabled($enum)) {
                 $currencies[] = $enum;
@@ -63,11 +60,24 @@ final class SettingService
 
     public function isCurrencyEnabled(Currency $currency): bool
     {
-        return match ($currency) {
-            Currency::NGN => true,
-            Currency::USD => $this->bool('usd_collections_enabled', (bool) config('nara.collection_currencies.USD', false)),
-            default => $this->bool('currency_'.$currency->value.'_enabled', false),
-        };
+        $enabled = array_map(
+            fn (mixed $value): string => strtoupper((string) $value),
+            $this->array('enabled_collection_currencies', (array) config('nara.collection_currencies', ['NGN'])),
+        );
+
+        if (! in_array($currency->value, $enabled, true)) {
+            return false;
+        }
+
+        if ($currency === Currency::USD) {
+            return $this->bool('usd_collections_enabled', (bool) env('NARA_USD_COLLECTIONS_ENABLED', false));
+        }
+
+        if ($currency->isAfrican() && $currency !== Currency::NGN) {
+            return $this->bool('african_collections_enabled', (bool) env('NARA_AFRICAN_COLLECTIONS_ENABLED', true));
+        }
+
+        return true;
     }
 
     /**
@@ -75,12 +85,26 @@ final class SettingService
      */
     public function limits(Currency $currency): array
     {
-        $defaults = (array) config('nara.limits.'.$currency->value, ['min_minor' => 100, 'max_minor' => 999999999]);
+        $defaults = (array) config(
+            'nara.limits.'.$currency->value,
+            (array) config('nara.limits.AFRICA', ['min_minor' => 100, 'max_minor' => 999999999]),
+        );
 
         return [
-            'min_minor' => $this->int('min_amount_'.$currency->value.'_minor', (int) ($defaults['min_minor'] ?? 100)),
-            'max_minor' => $this->int('max_amount_'.$currency->value.'_minor', (int) ($defaults['max_minor'] ?? 999999999)),
+            'min_minor' => $this->int(
+                'min_amount_'.$currency->value.'_minor',
+                $this->int('min_amount_AFRICA_minor', (int) ($defaults['min_minor'] ?? 100)),
+            ),
+            'max_minor' => $this->int(
+                'max_amount_'.$currency->value.'_minor',
+                $this->int('max_amount_AFRICA_minor', (int) ($defaults['max_minor'] ?? 999999999)),
+            ),
         ];
+    }
+
+    public function settlementCurrencyFor(Currency $collectionCurrency): Currency
+    {
+        return Currency::NGN;
     }
 
     /**

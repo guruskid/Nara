@@ -53,7 +53,7 @@ final class SandboxProvider extends AbstractProvider
         $prefix = match ($request->currency) {
             Currency::NGN => '90',
             Currency::USD => '88',
-            default => throw new PaymentProviderException('Sandbox supports NGN and USD test accounts only.'),
+            default => '70',
         };
 
         $digits = substr(hash('sha256', $request->orderReference.$request->currency->value), 0, 8);
@@ -62,13 +62,15 @@ final class SandboxProvider extends AbstractProvider
         return new VirtualAccountResult(
             accountNumber: $accountNumber,
             accountName: 'NARA SANDBOX / '.strtoupper($request->customerName),
-            bankName: $request->currency === Currency::NGN ? 'NARA Sandbox Bank (NGN)' : 'NARA Sandbox Bank (USD)',
-            bankCode: $request->currency === Currency::NGN ? '000000' : '000001',
+            bankName: 'NARA Sandbox Bank ('.$request->currency->value.')',
+            bankCode: '000000',
             providerReference: 'SBX-'.$request->orderReference,
             expiresAt: $request->expiresAt,
             instructions: [
                 'This is a SANDBOX account. No real money can be sent to it.',
-                sprintf('Transfer exactly %s to the sandbox account.', $request->expectedAmount->format()),
+                $request->expectedAmount !== null
+                    ? sprintf('Transfer exactly %s to the sandbox account.', $request->expectedAmount->format())
+                    : 'Transfer any amount. The paid amount is recorded when the sandbox event is processed.',
                 'Use the sandbox payment simulator to post a test webhook.',
             ],
             raw: ['sandbox' => true, 'order_reference' => $request->orderReference],
@@ -146,11 +148,11 @@ final class SandboxProvider extends AbstractProvider
     {
         $this->assertAvailable();
 
-        if ($request->sourceCurrency !== Currency::USD || $request->destinationCurrency !== Currency::NGN) {
-            throw new PaymentProviderException('The sandbox quote engine supports USD to NGN only.');
+        if ($request->destinationCurrency !== Currency::NGN || $request->sourceCurrency === Currency::NGN) {
+            throw new PaymentProviderException('The sandbox quote engine supports non-NGN collections to NGN only.');
         }
 
-        $rate = (string) ($this->config['ngn_settlement_rate'] ?? '1500.00000000');
+        $rate = $this->sandboxRate($request->sourceCurrency);
         $destination = $request->amount->convert($rate, Currency::NGN);
         $fee = $destination->percentage(50);
 
@@ -172,8 +174,8 @@ final class SandboxProvider extends AbstractProvider
             status: 'completed',
             providerReference: $request->quoteReference,
             sourceAmount: $request->amount,
-            destinationAmount: $request->amount->convert((string) ($this->config['ngn_settlement_rate'] ?? '1500.00000000'), $request->destinationCurrency),
-            executedRate: (string) ($this->config['ngn_settlement_rate'] ?? '1500.00000000'),
+            destinationAmount: $request->amount->convert($this->sandboxRate($request->sourceCurrency), $request->destinationCurrency),
+            executedRate: $this->sandboxRate($request->sourceCurrency),
             fee: Money::zero($request->destinationCurrency),
             raw: ['sandbox' => true],
         );
@@ -240,6 +242,13 @@ final class SandboxProvider extends AbstractProvider
     protected function authHeaders(): array
     {
         return ['X-NARA-Provider' => 'sandbox'];
+    }
+
+    private function sandboxRate(Currency $source): string
+    {
+        $rates = (array) config('nara.sandbox.rates', []);
+
+        return (string) ($rates[$source->value] ?? $this->config['ngn_settlement_rate'] ?? '1500.00000000');
     }
 
     private function assertAvailable(): void
