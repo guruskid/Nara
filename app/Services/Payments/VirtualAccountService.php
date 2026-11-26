@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Services\Payments;
+
+use App\Enums\ProviderCapability;
+use App\Models\PaymentOrder;
+use App\Models\VirtualAccount;
+use App\Services\Payments\DTO\VirtualAccountRequest;
+use App\Services\Payments\Exceptions\UnsupportedCapabilityException;
+
+final class VirtualAccountService
+{
+    public function __construct(
+        private readonly PaymentProviderManager $providers,
+    ) {}
+
+    public function issue(PaymentOrder $order): VirtualAccount
+    {
+        $provider = $this->providers->forCollection($order->collection_currency);
+
+        if ($order->collection_currency->value === 'USD' && ! $provider->capabilities()->supports(ProviderCapability::UsdVirtualAccount)) {
+            throw new UnsupportedCapabilityException($provider->name(), ProviderCapability::UsdVirtualAccount);
+        }
+
+        $result = $provider->createVirtualAccount(new VirtualAccountRequest(
+            orderReference: $order->public_reference,
+            currency: $order->collection_currency,
+            expectedAmount: $order->collectionMoney(),
+            customerName: $order->creator_name,
+            customerEmail: $order->creatorEmail(),
+            customerPhone: $order->creatorPhone(),
+            expiresAt: $order->payment_expires_at,
+            narration: 'NARA collection '.$order->public_reference,
+            metadata: ['order_id' => $order->id],
+        ));
+
+        $account = VirtualAccount::create([
+            'payment_order_id' => $order->id,
+            'provider' => $provider->slug(),
+            'provider_reference' => $result->providerReference,
+            'account_number_encrypted' => $result->accountNumber,
+            'account_number_last4' => substr($result->accountNumber, -4),
+            'account_name' => $result->accountName,
+            'bank_name' => $result->bankName,
+            'bank_code' => $result->bankCode,
+            'currency' => $order->collection_currency->value,
+            'expected_amount_minor' => $order->collection_amount_minor,
+            'status' => 'active',
+            'expires_at' => $result->expiresAt ?? $order->payment_expires_at,
+            'payment_instructions' => $result->instructions,
+            'metadata' => ['provider_response' => $result->raw],
+        ]);
+
+        $order->update([
+            'payment_provider' => $provider->slug(),
+            'provider_reference' => $result->providerReference,
+        ]);
+
+        return $account;
+    }
+}
