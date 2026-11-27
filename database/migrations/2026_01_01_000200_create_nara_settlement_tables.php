@@ -33,7 +33,7 @@ return new class extends Migration
         Schema::create('payouts', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('settlement_id')->constrained('settlements')->restrictOnDelete();
-            $table->string('provider');
+            $table->string('provider', 40);
             $table->string('provider_reference')->index();
             $table->string('client_reference')->unique();
             $table->string('idempotency_key')->unique();
@@ -55,7 +55,7 @@ return new class extends Migration
         Schema::create('currency_quotes', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('payment_order_id')->nullable()->constrained('payment_orders')->nullOnDelete();
-            $table->string('provider');
+            $table->string('provider', 40);
             $table->string('source_currency', 3);
             $table->string('destination_currency', 3);
             $table->unsignedBigInteger('source_amount_minor');
@@ -76,7 +76,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('payment_order_id')->nullable()->constrained('payment_orders')->nullOnDelete();
             $table->foreignId('currency_quote_id')->nullable()->constrained('currency_quotes')->nullOnDelete();
-            $table->string('provider');
+            $table->string('provider', 40);
             $table->string('provider_reference')->nullable()->unique();
             $table->unsignedBigInteger('source_amount_minor');
             $table->unsignedBigInteger('destination_amount_minor')->nullable();
@@ -131,7 +131,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('payment_order_id')->constrained('payment_orders')->restrictOnDelete();
             $table->foreignId('collection_id')->nullable()->constrained('collections')->nullOnDelete();
-            $table->string('provider');
+            $table->string('provider', 40);
             $table->string('provider_reference')->nullable()->index();
             $table->unsignedBigInteger('amount_minor');
             $table->string('currency', 3);

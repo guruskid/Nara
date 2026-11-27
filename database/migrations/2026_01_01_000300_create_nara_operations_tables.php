@@ -37,7 +37,7 @@ return new class extends Migration
 
         Schema::create('webhook_events', function (Blueprint $table): void {
             $table->id();
-            $table->string('provider');
+            $table->string('provider', 40);
             $table->string('event_id')->nullable();
             $table->string('event_type')->nullable();
             $table->string('idempotency_key')->unique();

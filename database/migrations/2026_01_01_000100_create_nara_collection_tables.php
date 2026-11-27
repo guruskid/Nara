@@ -111,8 +111,8 @@ return new class extends Migration
         Schema::create('virtual_accounts', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('payment_order_id')->constrained('payment_orders')->cascadeOnDelete();
-            $table->string('provider');
-            $table->string('provider_reference');
+            $table->string('provider', 40);
+            $table->string('provider_reference', 191);
             $table->text('account_number_encrypted');
             $table->string('account_number_last4', 4);
             $table->string('account_name');
@@ -148,8 +148,8 @@ return new class extends Migration
         Schema::create('collections', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('payment_order_id')->constrained('payment_orders')->restrictOnDelete();
-            $table->string('provider');
-            $table->string('provider_transaction_id');
+            $table->string('provider', 40);
+            $table->string('provider_transaction_id', 191);
             $table->string('provider_reference')->nullable();
             $table->unsignedBigInteger('amount_minor');
             $table->decimal('amount', 20, 2);
@@ -167,7 +167,7 @@ return new class extends Migration
         Schema::create('collection_attempts', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('payment_order_id')->nullable()->constrained('payment_orders')->nullOnDelete();
-            $table->string('provider');
+            $table->string('provider', 40);
             $table->string('provider_reference')->nullable();
             $table->unsignedBigInteger('amount_minor')->nullable();
             $table->string('currency', 3)->nullable();
@@ -183,7 +183,7 @@ return new class extends Migration
         Schema::create('provider_transactions', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('payment_order_id')->nullable()->constrained('payment_orders')->nullOnDelete();
-            $table->string('provider');
+            $table->string('provider', 40);
             $table->string('type');
             $table->string('provider_reference')->nullable()->index();
             $table->string('provider_transaction_id')->nullable();
