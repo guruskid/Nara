@@ -7,7 +7,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "endroid/qr-code": "^6.2",
+        "endroid/qr-code": "6.0.*",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "opcodesio/log-viewer": "^3.24"
