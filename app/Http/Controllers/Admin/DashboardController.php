@@ -57,6 +57,16 @@ class DashboardController extends Controller
             ->groupBy('source_currency', 'destination_currency')
             ->get();
 
+        $oldestReview = PaymentOrder::query()
+            ->where('requires_review', true)
+            ->orWhere('status', OrderStatus::RequiresReview->value)
+            ->orderBy('updated_at')
+            ->first();
+
+        $unknownPayouts = Payout::query()
+            ->whereIn('status', [PayoutStatus::Unknown->value, PayoutStatus::Processing->value])
+            ->count();
+
         $recentOrders = PaymentOrder::query()->latest()->limit(8)->get();
         $exceptions = PaymentOrder::query()
             ->where('requires_review', true)
@@ -76,7 +86,7 @@ class DashboardController extends Controller
 
         return view('admin.dashboard', compact(
             'stats', 'collections', 'commissions', 'settled', 'conversions',
-            'recentOrders', 'exceptions', 'dailyCollections'
+            'recentOrders', 'exceptions', 'dailyCollections', 'oldestReview', 'unknownPayouts'
         ));
     }
 }

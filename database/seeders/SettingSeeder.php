@@ -20,6 +20,7 @@ class SettingSeeder extends Seeder
             ['key' => 'african_collections_enabled', 'value' => (bool) env('NARA_AFRICAN_COLLECTIONS_ENABLED', true), 'type' => 'boolean', 'group' => 'general', 'label' => 'Enable African collection currencies'],
             ['key' => 'usd_collections_enabled', 'value' => (bool) env('NARA_USD_COLLECTIONS_ENABLED', false), 'type' => 'boolean', 'group' => 'general', 'label' => 'Enable USD collections'],
             ['key' => 'maintenance_mode', 'value' => false, 'type' => 'boolean', 'group' => 'general', 'label' => 'Pause new payment requests'],
+            ['key' => 'coming_soon_enabled', 'value' => false, 'type' => 'boolean', 'group' => 'general', 'label' => 'Launch lockdown (coming soon for everyone)'],
             ['key' => 'expiry_options_minutes', 'value' => array_keys(config('nara.expiry_options', [15 => '', 30 => '', 60 => '', 360 => '', 1440 => ''])), 'type' => 'array', 'group' => 'expiry', 'label' => 'Allowed expiry options'],
             ['key' => 'default_expiry_minutes', 'value' => (int) config('nara.default_expiry_minutes', 60), 'type' => 'integer', 'group' => 'expiry', 'label' => 'Default expiry minutes'],
             ['key' => 'min_amount_NGN_minor', 'value' => (int) config('nara.limits.NGN.min_minor', 10000), 'type' => 'integer', 'group' => 'limits', 'label' => 'NGN minimum (kobo)'],

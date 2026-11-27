@@ -33,8 +33,9 @@ Built with Laravel 13, PHP 8.5, MySQL/PostgreSQL, Blade, Tailwind CSS 4 and Alpi
 - Versioned developer API with API-key clients, order creation, status tracking, supported currency/bank metadata and sandbox payment simulation. Public developer guide at `/developers`.
 - Normal developer registration/login at `/login` and `/register` with a self-service developer dashboard at `/developer`. Sandbox API keys are self-service; live keys are administrator-issued.
 - Developers sign in normally at `/login`; administrators sign in separately at `/admin/login` with MFA.
-- Public transaction lookup at `/track` for NARA references, provider references and bank transaction IDs (safe status only; no beneficiary data).
-- Responsive public site, payment page, order management page, receipts and branded emails.
+- Public transaction lookup at `/track` for NARA references, provider references, bank transaction IDs and creator email (safe status only; no beneficiary or account data).
+- Responsive public site with a live pricing calculator (provider-backed quotes), payment page, order management page, receipts and branded emails.
+- Admin transaction table with search by creator email, NARA reference, provider reference and bank transaction ID.
 - PHPUnit test suite using mocked provider responses. Real customer funds are never used in tests.
 
 ## Quick start
@@ -111,6 +112,18 @@ NARA emails the creator:
 
 SMS and WhatsApp are optional channels and remain disabled until configured.
 
+## Launch lockdown
+
+Enable or disable the coming-soon lockdown from the CLI:
+
+```bash
+php artisan nara:launch on
+php artisan nara:launch off
+php artisan nara:launch status
+```
+
+This is the same setting as **Admin → Settings → Launch lockdown**. Public pages and payment links render the coming-soon page in place; APIs return 503. Admin, webhooks and health checks remain available.
+
 ## Documentation
 
 - [Installation](docs/INSTALLATION.md)
@@ -118,6 +131,7 @@ SMS and WhatsApp are optional channels and remain disabled until configured.
 - [Payment providers](docs/PAYMENT_PROVIDERS.md)
 - [API and webhooks](docs/API.md)
 - [Security and operations](docs/SECURITY_OPERATIONS.md)
+- [SEO and metadata](docs/SEO.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Making a developer go live](docs/GO_LIVE.md)
 

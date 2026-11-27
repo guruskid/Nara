@@ -1,0 +1,134 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "NARA Developer API",
+    "version": "1.0.0",
+    "description": "Accountless payment collection, status tracking and sandbox simulation.",
+    "contact": { "email": "support@getnara.com" }
+  },
+  "servers": [{ "url": "https://getnara.com/api/v1" }],
+  "security": [{ "ApiKeyAuth": [] }],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": { "type": "apiKey", "in": "header", "name": "X-API-Key" }
+    },
+    "schemas": {
+      "Money": { "type": "string", "example": "1000.00" },
+      "VirtualAccount": {
+        "type": "object",
+        "properties": {
+          "bank_name": { "type": "string" },
+          "bank_code": { "type": "string", "nullable": true },
+          "account_number": { "type": "string" },
+          "account_name": { "type": "string" },
+          "expires_at": { "type": "string", "format": "date-time", "nullable": true },
+          "instructions": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "PaymentOrder": {
+        "type": "object",
+        "properties": {
+          "reference": { "type": "string", "example": "NARA-ABC123XYZ" },
+          "status": { "type": "string", "example": "awaiting_payment" },
+          "status_label": { "type": "string" },
+          "collection_currency": { "type": "string", "example": "NGN" },
+          "settlement_currency": { "type": "string", "example": "NGN" },
+          "is_open_amount": { "type": "boolean" },
+          "requested_amount": { "$ref": "#/components/schemas/Money" },
+          "collected_amount": { "$ref": "#/components/schemas/Money" },
+          "commission": { "$ref": "#/components/schemas/Money" },
+          "payout_estimate": { "$ref": "#/components/schemas/Money" },
+          "exchange_rate": { "type": "string", "nullable": true },
+          "virtual_account": { "$ref": "#/components/schemas/VirtualAccount" },
+          "payment_url": { "type": "string", "format": "uri" },
+          "management_url": { "type": "string", "format": "uri", "nullable": true },
+          "expires_at": { "type": "string", "format": "date-time" },
+          "paid_at": { "type": "string", "format": "date-time", "nullable": true },
+          "settled_at": { "type": "string", "format": "date-time", "nullable": true },
+          "requires_review": { "type": "boolean" },
+          "tracking": { "type": "object" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string" },
+          "errors": { "type": "object" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/currencies": {
+      "get": {
+        "summary": "List supported collection currencies",
+        "responses": { "200": { "description": "Supported currencies" }, "401": { "description": "Invalid API key" } }
+      }
+    },
+    "/banks": {
+      "get": {
+        "summary": "List active Nigerian settlement banks",
+        "responses": { "200": { "description": "Banks" }, "401": { "description": "Invalid API key" } }
+      }
+    },
+    "/payment-orders": {
+      "get": {
+        "summary": "List orders created by this API client",
+        "responses": { "200": { "description": "Orders" } }
+      },
+      "post": {
+        "summary": "Create an accountless payment order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["collection_currency", "creator_name", "creator_email", "bank_code", "account_number", "terms_accepted"],
+                "properties": {
+                  "collection_currency": { "type": "string", "example": "NGN" },
+                  "settlement_currency": { "type": "string", "example": "NGN" },
+                  "amount": { "type": "string", "nullable": true, "example": "1000.00" },
+                  "expiry_minutes": { "type": "integer", "minimum": 5, "maximum": 10080 },
+                  "creator_name": { "type": "string" },
+                  "creator_email": { "type": "string", "format": "email" },
+                  "creator_phone": { "type": "string", "nullable": true },
+                  "customer_note": { "type": "string", "nullable": true },
+                  "bank_code": { "type": "string", "example": "058" },
+                  "account_number": { "type": "string", "example": "0123456789" },
+                  "terms_accepted": { "type": "boolean", "example": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Order created" },
+          "422": { "description": "Validation error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "502": { "description": "Provider error" }
+        }
+      }
+    },
+    "/payment-orders/{reference}": {
+      "get": {
+        "summary": "Get status and tracking for an order",
+        "parameters": [{ "name": "reference", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Order" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/sandbox/payment-orders/{reference}/pay": {
+      "post": {
+        "summary": "Simulate a sandbox payment (local/testing only)",
+        "parameters": [{ "name": "reference", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "properties": { "amount": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": { "202": { "description": "Event queued" }, "404": { "description": "Not available" } }
+      }
+    }
+  }
+}

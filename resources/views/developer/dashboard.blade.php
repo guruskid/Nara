@@ -22,6 +22,7 @@
             <p class="mt-1 text-sm text-slate-600">{{ $user->company_name ?: 'Independent developer' }} · {{ $user->email }}</p>
         </div>
         <div class="flex gap-2">
+            <a href="{{ route('developer.profile') }}" class="btn btn-secondary btn-sm">Profile</a>
             <a href="{{ route('developer.security') }}" class="btn btn-secondary btn-sm">Security</a>
             <a href="{{ route('developers') }}" class="btn btn-secondary btn-sm">API guide</a>
             <form method="POST" action="{{ route('logout') }}">
@@ -30,6 +31,13 @@
             </form>
         </div>
     </div>
+
+    @if(! $user->hasVerifiedEmail())
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
+            <p><strong>Verify your email address.</strong> Email verification is required before creating API keys or applying for live access.</p>
+            <a href="{{ route('verification.notice') }}" class="btn btn-secondary btn-sm">Verify email</a>
+        </div>
+    @endif
 
     @if(! $user->hasMfa())
         <div class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
@@ -127,6 +135,7 @@
                     @endif
                     <button class="btn btn-primary btn-sm" type="submit">Create key</button>
                 </div>
+                @error('name')<p class="error">{{ $message }}</p>@enderror
                 @error('environment')<p class="error">{{ $message }}</p>@enderror
                 @if(! $user->hasLiveAccess())
                     <p class="text-[0.65rem] text-slate-500">Self-service keys are sandbox only until live access is approved.</p>
@@ -156,6 +165,31 @@
     </div>
 
     <div class="card mt-5 overflow-hidden">
+        <div class="border-b border-line px-5 py-4">
+            <h2 class="text-sm font-extrabold text-brand-950">Recent API requests</h2>
+            <p class="mt-0.5 text-xs text-slate-500">Method, path, response status and latency.</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="table-nara">
+                <thead><tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>Latency</th></tr></thead>
+                <tbody>
+                    @forelse($apiLogs as $log)
+                        <tr>
+                            <td class="text-[0.65rem] text-slate-500">{{ $log->created_at?->format('j M g:ia') }}</td>
+                            <td class="font-mono text-[0.65rem] font-bold">{{ $log->method }}</td>
+                            <td class="max-w-xs break-all font-mono text-[0.65rem] text-slate-600">{{ $log->path }}</td>
+                            <td><span class="badge {{ $log->status_code < 400 ? 'badge-green' : ($log->status_code < 500 ? 'badge-amber' : 'badge-red') }}">{{ $log->status_code }}</span></td>
+                            <td class="text-xs text-slate-500">{{ $log->duration_ms }} ms</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="py-6 text-center text-xs text-slate-500">No API requests yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mt-4 overflow-hidden">
         <div class="flex items-center justify-between border-b border-line px-5 py-4">
             <div>
                 <h2 class="text-sm font-extrabold text-brand-950">Recent API orders</h2>
@@ -165,18 +199,19 @@
         </div>
         <div class="overflow-x-auto">
             <table class="table-nara">
-                <thead><tr><th>Reference</th><th>Amount</th><th>Status</th><th>Created</th><th></th></tr></thead>
+                <thead><tr><th>Reference</th><th>Transaction ID</th><th>Amount</th><th>Status</th><th>Created</th><th></th></tr></thead>
                 <tbody>
                     @forelse($orders as $order)
                         <tr>
                             <td class="font-mono text-[0.68rem] font-bold text-brand-950">{{ $order->public_reference }}</td>
+                            <td class="max-w-[10rem] break-all font-mono text-[0.62rem] text-slate-500">{{ $order->collections->sortByDesc('id')->first()?->provider_transaction_id ?? $order->provider_reference ?? '—' }}</td>
                             <td class="font-bold">{{ $order->isOpenAmount() && ! $order->paid_at ? 'Open amount' : $order->collectionMoney()->format() }}</td>
                             <td><x-badge :tone="$order->status->badgeTone()" :label="$order->status->label()" /></td>
                             <td class="text-xs text-slate-500">{{ $order->created_at->format('j M Y, g:ia') }}</td>
                             <td><a href="{{ route('track', ['reference' => $order->public_reference]) }}" class="text-[0.68rem] font-extrabold text-brand-900 hover:underline">View status</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-8 text-center text-xs text-slate-500">No API orders yet.</td></tr>
+                        <tr><td colspan="6" class="py-8 text-center text-xs text-slate-500">No API orders yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>

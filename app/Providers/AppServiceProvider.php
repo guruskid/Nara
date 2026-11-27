@@ -31,9 +31,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('bank-lookup', fn (Request $request): Limit => Limit::perMinute(15)->by($request->ip()));
         RateLimiter::for('status-poll', fn (Request $request): Limit => Limit::perMinute(120)->by($request->ip()));
         RateLimiter::for('webhooks', fn (Request $request): Limit => Limit::perMinute(300)->by($request->ip()));
+        RateLimiter::for('payer-receipt', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
+        RateLimiter::for('password-reset', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
         RateLimiter::for('portal-login', fn (Request $request): Limit => Limit::perMinute(10)->by(mb_strtolower((string) $request->input('email')).'|'.$request->ip()));
         RateLimiter::for('admin-login', fn (Request $request): Limit => Limit::perMinute(5)->by(mb_strtolower((string) $request->input('email')).'|'.$request->ip()));
         RateLimiter::for('contact', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
+        RateLimiter::for('pricing-estimate', fn (Request $request): Limit => Limit::perMinute(30)->by($request->ip()));
         RateLimiter::for('track-order', fn (Request $request): Limit => Limit::perMinute(30)->by($request->ip()));
     }
 }

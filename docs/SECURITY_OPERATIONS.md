@@ -40,6 +40,28 @@
 - Every sensitive action writes to `admin_activity_logs` with IP and user agent.
 - Sensitive data cannot be marked paid manually without a fresh provider lookup.
 
+## CAPTCHA / bot protection
+
+NARA supports Cloudflare Turnstile on public write-sensitive forms:
+
+- developer registration and login
+- administrator login
+- contact form
+- final payment-order creation
+- live-access KYB/KYC submission
+
+Configure:
+
+```dotenv
+TURNSTILE_ENABLED=true
+TURNSTILE_SITE_KEY=...
+TURNSTILE_SECRET_KEY=...
+```
+
+When enabled, the server verifies every token against Cloudflare's siteverify endpoint. Missing/invalid tokens fail closed. If the flag is enabled but keys are missing, submissions fail rather than silently bypassing the check. Keep rate limiting enabled as an additional layer.
+
+Turnstile is disabled in local/testing by default; set it to `true` with test keys to exercise the integration.
+
 ## Application hardening
 
 - CSRF protection on all browser forms.

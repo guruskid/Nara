@@ -14,7 +14,14 @@
     </div>
 </div>
 
-<div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+@if($stats['review'] > 0 || $unknownPayouts > 0)
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
+            <p><strong>Operations attention:</strong> {{ $stats['review'] }} order(s) under review{{ $oldestReview ? ', oldest '.$oldestReview->updated_at->diffForHumans() : '' }}. {{ $unknownPayouts }} payout(s) unresolved.</p>
+            <a href="{{ route('admin.reconciliation.index') }}" class="btn btn-secondary btn-sm">Open reconciliation</a>
+        </div>
+    @endif
+
+    <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
     @php
         $statCards = [
             ['Total orders', number_format($stats['total_orders']), 'All payment requests', 'brand'],

@@ -19,6 +19,7 @@
                     <a href="{{ route('register') }}" class="btn btn-primary h-11 px-5">Create developer account</a>
                 @endif
                 <a href="{{ route('track') }}" class="btn btn-secondary h-11 px-5">Track a payment</a>
+                <a href="{{ asset('openapi.json') }}" target="_blank" class="btn btn-secondary h-11 px-5">OpenAPI spec</a>
             </div>
         </div>
         <div class="card p-5">

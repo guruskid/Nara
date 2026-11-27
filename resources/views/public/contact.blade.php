@@ -43,6 +43,7 @@
                     <textarea class="input min-h-36 @error('message') input-error @enderror" id="message" name="message" required>{{ old('message') }}</textarea>
                     @error('message')<p class="error">{{ $message }}</p>@enderror
                 </div>
+                <x-turnstile />
                 <button class="btn btn-primary w-full sm:w-auto" type="submit">Send message</button>
             </form>
         </div>

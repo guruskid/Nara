@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Public;
 
+use App\Rules\Turnstile;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ContactRequest extends FormRequest
@@ -21,6 +22,7 @@ class ContactRequest extends FormRequest
             'email' => ['required', 'email:rfc', 'max:190'],
             'subject' => ['required', 'string', 'max:150'],
             'message' => ['required', 'string', 'min:20', 'max:3000'],
+            'cf-turnstile-response' => Turnstile::rules(),
         ];
     }
 }

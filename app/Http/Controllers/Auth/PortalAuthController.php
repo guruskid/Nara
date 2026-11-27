@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\Turnstile;
 use App\Services\Auth\EmailOtpService;
 use App\Support\Totp;
 use Illuminate\Http\RedirectResponse;
@@ -36,6 +37,7 @@ class PortalAuthController extends Controller
             'email' => ['required', 'email:rfc'],
             'password' => ['required', 'string'],
             'remember' => ['nullable', 'boolean'],
+            'cf-turnstile-response' => Turnstile::rules(),
         ]);
 
         $email = mb_strtolower($validated['email']);
@@ -223,6 +225,7 @@ class PortalAuthController extends Controller
             'email' => ['required', 'email:rfc', 'max:190', 'unique:users,email', 'unique:admin_users,email'],
             'password' => ['required', 'string', 'min:10', 'confirmed'],
             'terms_accepted' => ['accepted'],
+            'cf-turnstile-response' => Turnstile::rules(),
         ]);
 
         $user = User::create([
@@ -235,6 +238,8 @@ class PortalAuthController extends Controller
             'last_login_at' => now(),
             'last_login_ip' => $request->ip(),
         ]);
+
+        $user->sendEmailVerificationNotification();
 
         Auth::login($user);
         $request->session()->regenerate();

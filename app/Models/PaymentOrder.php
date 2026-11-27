@@ -24,6 +24,7 @@ class PaymentOrder extends Model
         'public_token_encrypted',
         'creator_email_encrypted',
         'creator_phone_encrypted',
+        'payer_email_encrypted',
         'metadata',
     ];
 
@@ -46,9 +47,11 @@ class PaymentOrder extends Model
             'public_token_encrypted' => 'encrypted',
             'creator_email_encrypted' => 'encrypted',
             'creator_phone_encrypted' => 'encrypted',
+            'payer_email_encrypted' => 'encrypted',
             'commission_snapshot' => 'array',
             'metadata' => 'array',
             'payment_expires_at' => 'datetime',
+            'expiry_reminder_sent_at' => 'datetime',
             'paid_at' => 'datetime',
             'settled_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -130,6 +133,11 @@ class PaymentOrder extends Model
     public function creatorEmail(): ?string
     {
         return $this->creator_email_encrypted;
+    }
+
+    public function payerEmail(): ?string
+    {
+        return $this->payer_email_encrypted;
     }
 
     public function creatorPhone(): ?string

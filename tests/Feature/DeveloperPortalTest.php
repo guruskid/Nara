@@ -50,6 +50,7 @@ class DeveloperPortalTest extends TestCase
             'password' => 'StrongPassword!1',
             'role' => UserRole::Developer->value,
             'is_active' => true,
+            'email_verified_at' => now(),
         ]);
 
         $this->post(route('login.store'), [
@@ -114,6 +115,7 @@ class DeveloperPortalTest extends TestCase
             'password' => 'StrongPassword!1',
             'role' => UserRole::Developer->value,
             'is_active' => true,
+            'email_verified_at' => now(),
         ]);
 
         $this->actingAs($user)->get(route('developer.security'))->assertOk()->assertSee('Enable email codes');
@@ -138,6 +140,7 @@ class DeveloperPortalTest extends TestCase
             'password' => 'StrongPassword!1',
             'role' => UserRole::Developer->value,
             'is_active' => true,
+            'email_verified_at' => now(),
         ]);
 
         $this->actingAs($user)->post(route('developer.api-keys.store'), ['name' => 'Staging'])
@@ -162,6 +165,7 @@ class DeveloperPortalTest extends TestCase
             'password' => 'StrongPassword!1',
             'role' => UserRole::Developer->value,
             'is_active' => true,
+            'email_verified_at' => now(),
         ]);
         $other = User::create([
             'name' => 'Other',
@@ -169,6 +173,7 @@ class DeveloperPortalTest extends TestCase
             'password' => 'StrongPassword!1',
             'role' => UserRole::Developer->value,
             'is_active' => true,
+            'email_verified_at' => now(),
         ]);
         $client = app(ApiKeyService::class)->issue('Owner key', 'sandbox', 60, $owner->id)['client'];
 

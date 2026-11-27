@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CollectionAttempt;
 use App\Models\PaymentOrder;
 use App\Models\Payout;
+use App\Models\ReconciliationReport;
 use App\Models\WebhookEvent;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -35,6 +36,7 @@ class ReconciliationController extends Controller
                 ->latest()
                 ->limit(10)
                 ->get(),
+            'reports' => ReconciliationReport::query()->latest('report_date')->limit(7)->get(),
         ]);
     }
 }

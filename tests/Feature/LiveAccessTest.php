@@ -182,6 +182,7 @@ class LiveAccessTest extends TestCase
             'password' => 'StrongPassword!1',
             'role' => 'developer',
             'is_active' => true,
+            'email_verified_at' => now(),
         ]);
     }
 }

@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class ApiRequestLog extends Model
+{
+    public const UPDATED_AT = null;
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'status_code' => 'integer',
+            'duration_ms' => 'integer',
+            'created_at' => 'datetime',
+        ];
+    }
+}

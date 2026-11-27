@@ -1,6 +1,9 @@
 @extends('layouts.app')
 
 @section('title', 'Track a payment')
+@if($searched)
+    @section('robots', 'noindex,follow')
+@endif
 @section('description', 'Check the status of a NARA payment using the order reference or bank transaction ID.')
 
 @section('content')
@@ -15,7 +18,7 @@
                 name="reference"
                 value="{{ $reference }}"
                 class="input h-12 flex-1 font-mono"
-                placeholder="NARA-XXXXXXXXXX or bank transaction ID"
+                placeholder="NARA reference, bank transaction ID or email"
                 required
                 autofocus
                 maxlength="120"
@@ -23,14 +26,47 @@
             <button type="submit" class="btn btn-primary h-12 px-6">Check status</button>
         </form>
 
-        @if($searched && $order === null)
+        @if($searched && $order === null && (! $isEmail || $emailResults->isEmpty()))
             <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                <p class="font-extrabold">No payment request matched that reference.</p>
-                <p class="mt-1 leading-relaxed">Check that the full reference was copied correctly. Provider transaction IDs can take a moment to appear after the bank sends its notification. If the payment was made after the request expired, contact support with your bank receipt.</p>
+                <p class="font-extrabold">No payment request matched that {{ $isEmail ? 'email address' : 'reference' }}.</p>
+                <p class="mt-1 leading-relaxed">{{ $isEmail ? 'Use the exact email entered when the payment request was created. Only transactions linked to that email are shown.' : 'Check that the full reference was copied correctly. Provider transaction IDs can take a moment to appear after the bank sends its notification. If the payment was made after the request expired, contact support with your bank receipt.' }}</p>
             </div>
         @endif
     </div>
 </section>
+
+@if($searched && $isEmail && $emailResults->isNotEmpty())
+    <section class="py-8 sm:py-10">
+        <div class="container-nara max-w-4xl">
+            <div class="card overflow-hidden">
+                <div class="border-b border-line px-5 py-4">
+                    <h2 class="text-sm font-extrabold text-brand-950">Transactions for {{ $reference }}</h2>
+                    <p class="mt-1 text-xs text-slate-500">{{ $emailResults->count() }} transaction(s) found. Only safe status information is shown.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="table-nara">
+                        <thead><tr><th>Date</th><th>Reference</th><th>Amount</th><th>Status</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach($emailResults as $result)
+                                <tr>
+                                    <td class="text-xs text-slate-500">{{ $result->created_at->format('j M Y, g:ia') }}</td>
+                                    <td class="font-mono text-[0.68rem] font-bold text-brand-950">{{ $result->public_reference }}</td>
+                                    <td class="font-bold">{{ $result->isOpenAmount() && ! $result->paid_at ? 'Open amount' : $result->collectionMoney()->format() }}</td>
+                                    <td><x-badge :tone="$result->status->badgeTone()" :label="$result->status->label()" /></td>
+                                    <td><a href="{{ route('track', ['reference' => $result->public_reference]) }}" class="text-[0.68rem] font-extrabold text-brand-900 hover:underline">View status</a></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="mt-4 rounded-xl border border-line bg-white p-4 text-xs leading-relaxed text-slate-500">
+                <p class="font-extrabold text-slate-700">Privacy</p>
+                <p class="mt-1">Email lookup shows only transaction references, amounts and status. Beneficiary bank details, collection account numbers, commission and payout references are never displayed here.</p>
+            </div>
+        </div>
+    </section>
+@endif
 
 @if($order)
     <section class="py-8 sm:py-10">

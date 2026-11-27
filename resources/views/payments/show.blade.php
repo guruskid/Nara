@@ -15,6 +15,8 @@
             </span>
         </div>
 
+        @include('partials.flashes')
+
         <div class="card overflow-hidden">
             <div class="border-b border-line bg-white px-5 py-5 text-center">
                 <p class="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Payment request from</p>
@@ -116,6 +118,20 @@
                 </div>
             @endif
         </div>
+
+        @if(! in_array($order->status, [\App\Enums\OrderStatus::Cancelled], true))
+            <form method="POST" action="{{ route('pay.receipt.email', ['token' => $publicToken]) }}" class="mt-4 rounded-xl border border-line bg-white p-4">
+                @csrf
+                <p class="text-xs font-extrabold text-brand-950">{{ $order->paid_at ? 'Email this receipt' : 'Get a receipt by email' }}</p>
+                <p class="mt-0.5 text-[0.65rem] leading-relaxed text-slate-500">{{ $order->paid_at ? 'We will email the confirmed receipt to you.' : 'We will email you as soon as payment is confirmed.' }}</p>
+                <div class="mt-2 flex flex-col gap-2 sm:flex-row">
+                    <input name="email" type="email" class="input flex-1" placeholder="you@example.com" value="{{ old('email', $order->payerEmail()) }}" required>
+                    <button class="btn btn-secondary btn-sm" type="submit">Email receipt</button>
+                </div>
+                @error('email')<p class="error">{{ $message }}</p>@enderror
+                <div class="mt-2"><x-turnstile /></div>
+            </form>
+        @endif
 
         <div class="mt-4">
             <x-order-tracker :tracking="$tracking" />

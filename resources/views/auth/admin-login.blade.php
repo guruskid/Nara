@@ -8,6 +8,9 @@
     <meta name="robots" content="noindex,nofollow">
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if(config('services.turnstile.enabled') && config('services.turnstile.site_key'))
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    @endif
 </head>
 <body class="min-h-screen bg-canvas antialiased">
 <div class="grid min-h-screen lg:grid-cols-2">
@@ -47,6 +50,7 @@
                     <label class="field-label" for="password">Password</label>
                     <input id="password" name="password" type="password" class="input" required autocomplete="current-password">
                 </div>
+                <x-turnstile />
                 <button type="submit" class="btn btn-primary h-11 w-full">Sign in securely</button>
             </form>
 

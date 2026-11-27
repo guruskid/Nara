@@ -45,6 +45,12 @@
                     <p style="font-size:13px;line-height:1.65;color:#4b5b53;">Our team will compare the provider transaction and contact you. Do not send another transfer in the meantime.</p>
                     @break
 
+                @case('order_expiring')
+                    <h1 style="margin:0 0 12px;font-size:23px;line-height:1.25;color:#064E3B;">Your payment request expires soon</h1>
+                    <p style="margin:0;font-size:14px;line-height:1.65;color:#4b5b53;">Payment request {{ $order->public_reference }} expires at {{ $data['expires_at'] ?? $order->payment_expires_at->format('j M Y, g:ia') }}. Ask your payer to send before the deadline.</p>
+                    <p style="margin:12px 0 0;font-size:13px;line-height:1.65;color:#4b5b53;">If the transfer arrives after expiry, NARA records it for review rather than discarding it.</p>
+                    @break
+
                 @case('order_expired')
                     <h1 style="margin:0 0 12px;font-size:23px;line-height:1.25;color:#064E3B;">Your request expired</h1>
                     <p style="margin:0;font-size:14px;line-height:1.65;color:#4b5b53;">Payment request {{ $order->public_reference }} closed without a confirmed payment. You can create a new request at any time. If a payer transferred after expiry, contact support with the bank reference.</p>

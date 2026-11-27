@@ -3,6 +3,7 @@
 use App\Http\Middleware\AuthenticateApiClient;
 use App\Http\Middleware\EnsureAdminMfa;
 use App\Http\Middleware\EnsureAdminRole;
+use App\Http\Middleware\EnsureComingSoon;
 use App\Http\Middleware\EnsureDeveloper;
 use App\Http\Middleware\EnsureNotInMaintenance;
 use App\Http\Middleware\SecurityHeaders;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         $middleware->redirectGuestsTo(fn (Request $request): string => $request->is('admin') || $request->is('admin/*') ? route('admin.login') : ($request->is('developer') || $request->is('developer/*') ? route('login') : route('home')));
         $middleware->append(SecurityHeaders::class);
+        $middleware->append(EnsureComingSoon::class);
         $middleware->alias([
             'admin.mfa' => EnsureAdminMfa::class,
             'api.client' => AuthenticateApiClient::class,

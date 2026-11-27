@@ -177,6 +177,7 @@
         </label>
         @error('terms_accepted')<p class="error">{{ $message }}</p>@enderror
 
+        <x-turnstile />
         <button class="btn btn-primary h-12 w-full sm:w-auto sm:px-8" type="submit">Submit for review</button>
     </form>
 </div>

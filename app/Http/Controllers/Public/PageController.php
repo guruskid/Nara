@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Public;
 use App\Enums\Currency;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Public\ContactRequest;
-use App\Models\CommissionRule;
 use App\Models\PaymentOrder;
+use App\Services\Payments\PaymentProviderManager;
 use App\Services\SettingService;
 use App\Support\OrderTracker;
 use Illuminate\Http\RedirectResponse;
@@ -48,10 +48,14 @@ class PageController extends Controller
         ]);
     }
 
-    public function pricing(): View
+    public function pricing(PaymentProviderManager $providers): View
     {
+        $currencies = collect($this->settings->collectionCurrencies())
+            ->filter(fn ($currency): bool => $providers->supportsCollection($currency))
+            ->values();
+
         return view('public.pricing', [
-            'rules' => CommissionRule::query()->where('active', true)->orderByDesc('priority')->get(),
+            'currencies' => $currencies,
         ]);
     }
 
@@ -109,32 +113,45 @@ class PageController extends Controller
         $reference = trim((string) $request->query('reference', ''));
         $reference = mb_substr($reference, 0, 120);
         $order = null;
+        $emailResults = collect();
+        $isEmail = filter_var($reference, FILTER_VALIDATE_EMAIL) !== false;
         $searched = $reference !== '';
 
         if ($searched) {
-            $order = PaymentOrder::query()
-                ->with(['virtualAccounts', 'collections', 'settlement.payouts', 'conversions', 'providerTransactions'])
-                ->where(function ($query) use ($reference): void {
-                    $query->where('public_reference', $reference)
-                        ->orWhere('provider_reference', $reference)
-                        ->orWhereHas('virtualAccounts', fn ($virtual) => $virtual->where('provider_reference', $reference))
-                        ->orWhereHas('collections', function ($collection) use ($reference): void {
-                            $collection->where('transaction_reference', $reference)
-                                ->orWhere('provider_transaction_id', $reference)
-                                ->orWhere('provider_reference', $reference);
-                        })
-                        ->orWhereHas('providerTransactions', function ($transaction) use ($reference): void {
-                            $transaction->where('provider_transaction_id', $reference)
-                                ->orWhere('provider_reference', $reference);
-                        });
-                })
-                ->latest('id')
-                ->first();
+            if ($isEmail) {
+                $emailResults = PaymentOrder::query()
+                    ->with(['collections'])
+                    ->where('creator_email_hash', hash('sha256', mb_strtolower($reference)))
+                    ->latest()
+                    ->limit(20)
+                    ->get();
+            } else {
+                $order = PaymentOrder::query()
+                    ->with(['virtualAccounts', 'collections', 'settlement.payouts', 'conversions', 'providerTransactions'])
+                    ->where(function ($query) use ($reference): void {
+                        $query->where('public_reference', $reference)
+                            ->orWhere('provider_reference', $reference)
+                            ->orWhereHas('virtualAccounts', fn ($virtual) => $virtual->where('provider_reference', $reference))
+                            ->orWhereHas('collections', function ($collection) use ($reference): void {
+                                $collection->where('transaction_reference', $reference)
+                                    ->orWhere('provider_transaction_id', $reference)
+                                    ->orWhere('provider_reference', $reference);
+                            })
+                            ->orWhereHas('providerTransactions', function ($transaction) use ($reference): void {
+                                $transaction->where('provider_transaction_id', $reference)
+                                    ->orWhere('provider_reference', $reference);
+                            });
+                    })
+                    ->latest('id')
+                    ->first();
+            }
         }
 
         return view('public.track', [
             'reference' => $reference,
             'order' => $order,
+            'emailResults' => $emailResults,
+            'isEmail' => $isEmail,
             'searched' => $searched,
             'tracking' => $order ? OrderTracker::for($order) : null,
         ]);

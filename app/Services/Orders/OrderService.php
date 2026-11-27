@@ -219,6 +219,26 @@ final class OrderService
         );
     }
 
+    public function duplicate(PaymentOrder $order): OrderCreationResult
+    {
+        $order->loadMissing('beneficiary');
+
+        return $this->create([
+            'collection_currency' => $order->collection_currency->value,
+            'settlement_currency' => $order->settlement_currency->value,
+            'amount' => $order->isOpenAmount() ? null : $order->collectionMoney()->toDecimal(),
+            'expiry_minutes' => $this->settings->defaultExpiryMinutes(),
+            'creator_name' => $order->creator_name,
+            'creator_email' => (string) $order->creatorEmail(),
+            'creator_phone' => $order->creatorPhone(),
+            'customer_note' => $order->customer_note,
+            'bank_code' => $order->beneficiary->bank_code,
+            'bank_name' => $order->beneficiary->bank_name,
+            'account_number' => $order->beneficiary->accountNumber(),
+            'terms_accepted' => true,
+        ]);
+    }
+
     public function cancel(PaymentOrder $order, string $reason = 'Cancelled by order creator.'): PaymentOrder
     {
         return DB::transaction(function () use ($order, $reason): PaymentOrder {

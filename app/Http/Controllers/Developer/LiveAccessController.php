@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DeveloperLiveDocument;
 use App\Models\DeveloperLiveRequest;
 use App\Models\User;
+use App\Rules\Turnstile;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class LiveAccessController extends Controller
@@ -42,6 +44,12 @@ class LiveAccessController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+
+        if (! $user->hasVerifiedEmail()) {
+            throw ValidationException::withMessages([
+                'legal_name' => 'Verify your email address before applying for live access.',
+            ]);
+        }
 
         if ($user->hasLiveAccess() || $user->liveRequest()->where('status', 'pending')->exists()) {
             return redirect()->route('developer.dashboard')->with('warning', 'A live access request already exists.');
@@ -71,6 +79,7 @@ class LiveAccessController extends Controller
             'proof_of_address' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             'authorization_letter' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             'terms_accepted' => ['accepted'],
+            'cf-turnstile-response' => Turnstile::rules(),
         ]);
 
         $volume = Money::fromDecimal(

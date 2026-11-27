@@ -74,6 +74,16 @@
             </dl>
         </div>
 
+        @if($estimate->quote?->expires_at)
+            <div class="rounded-xl border border-brand-100 bg-brand-50 p-4" x-data="countdown(@js($estimate->quote->expires_at->toIso8601String()))" x-init="init()">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <p class="font-extrabold text-brand-900">FX quote locked for this review</p>
+                    <p class="font-mono font-bold text-brand-950" x-text="remaining">—</p>
+                </div>
+                <p class="mt-1 text-[0.68rem] leading-relaxed text-brand-900/70">If the quote expires before settlement, NARA obtains a fresh executable quote. The final quoted and executed rates are stored on the order.</p>
+            </div>
+        @endif
+
         @if($collectionCurrency !== \App\Enums\Currency::NGN)
             <x-notice title="Cross-border payout is quote-based">
                 The naira payout is calculated from an executable provider quote at settlement. NARA stores the quoted rate, executed rate and all fees. If the quote expires, a fresh executable quote is obtained.
@@ -97,6 +107,7 @@
 
             <div class="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex gap-4"><a href="{{ route('create.beneficiary') }}" class="text-sm font-bold text-slate-500 hover:text-brand-900">← Change bank details</a><a href="{{ route('create.amount') }}" class="text-sm font-bold text-slate-500 hover:text-brand-900">Change amount</a></div>
+                <x-turnstile />
                 <button type="submit" class="btn btn-primary h-12 px-8" :disabled="submitting">
                     <span x-show="!submitting">Create payment request</span>
                     <span x-show="submitting" x-cloak>Creating…</span>

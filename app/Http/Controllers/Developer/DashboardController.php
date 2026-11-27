@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Developer;
 
 use App\Http\Controllers\Controller;
 use App\Models\ApiClient;
+use App\Models\ApiRequestLog;
 use App\Models\PaymentOrder;
 use App\Models\User;
 use App\Services\Api\ApiKeyService;
@@ -19,7 +20,14 @@ class DashboardController extends Controller
         /** @var User $user */
         $user = $request->user();
         $clients = $user->apiClients()->latest()->get();
+        $apiLogs = ApiRequestLog::query()
+            ->whereIn('api_client_id', $clients->pluck('id'))
+            ->latest('id')
+            ->limit(15)
+            ->get();
+
         $orders = PaymentOrder::query()
+            ->with(['collections', 'settlement'])
             ->whereIn('api_client_id', $clients->pluck('id'))
             ->latest()
             ->limit(15)
@@ -29,6 +37,7 @@ class DashboardController extends Controller
             'user' => $user->load('liveRequest'),
             'clients' => $clients,
             'orders' => $orders,
+            'apiLogs' => $apiLogs,
             'stats' => [
                 'keys' => $clients->count(),
                 'active_keys' => $clients->where('active', true)->count(),
@@ -49,6 +58,12 @@ class DashboardController extends Controller
         ]);
 
         $environment = $validated['environment'] ?? 'sandbox';
+
+        if (! $user->hasVerifiedEmail()) {
+            throw ValidationException::withMessages([
+                'name' => 'Verify your email address before creating API keys.',
+            ]);
+        }
 
         if ($environment === 'live' && ! $user->hasLiveAccess()) {
             throw ValidationException::withMessages([

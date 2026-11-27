@@ -160,6 +160,17 @@ class AdminAccessTest extends TestCase
         $this->get(route('admin.mfa.challenge'))->assertOk()->assertSee('Authenticator code');
     }
 
+    public function test_transaction_table_is_available_to_admins(): void
+    {
+        $admin = AdminUser::query()->firstOrFail();
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.transactions.index'))
+            ->assertOk()
+            ->assertSee('Transactions')
+            ->assertSee('Search by email');
+    }
+
     public function test_super_admin_can_manage_api_clients(): void
     {
         $secret = Totp::generateSecret();

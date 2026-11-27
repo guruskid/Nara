@@ -22,8 +22,12 @@
         <input type="checkbox" name="remember" value="1" class="rounded border-line">
         Keep me signed in
     </label>
+    <x-turnstile />
     <button class="btn btn-primary h-11 w-full" type="submit">Sign in</button>
 </form>
 
-<p class="mt-5 text-center text-xs text-slate-500">New to NARA? <a href="{{ route('register') }}" class="font-extrabold text-brand-900 underline">Create a developer account</a></p>
+<div class="mt-5 flex items-center justify-between text-xs">
+        <a href="{{ route('password.request') }}" class="font-bold text-brand-900 hover:underline">Forgot password?</a>
+        <a href="{{ route('register') }}" class="font-extrabold text-brand-900 underline">Create account</a>
+    </div>
 @endsection

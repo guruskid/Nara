@@ -23,6 +23,11 @@ return [
 
     'force_https' => env('NARA_FORCE_HTTPS', true),
 
+    'seo' => [
+        'google_site_verification' => env('NARA_GOOGLE_SITE_VERIFICATION'),
+        'bing_site_verification' => env('NARA_BING_SITE_VERIFICATION'),
+    ],
+
     'collection_currencies' => array_values(array_filter(array_map(
         'trim',
         explode(',', (string) env(

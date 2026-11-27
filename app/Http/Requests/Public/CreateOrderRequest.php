@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Public;
 
+use App\Rules\Turnstile;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateOrderRequest extends FormRequest
@@ -18,6 +19,7 @@ class CreateOrderRequest extends FormRequest
     {
         return [
             'terms_accepted' => ['accepted'],
+            'cf-turnstile-response' => Turnstile::rules(),
         ];
     }
 

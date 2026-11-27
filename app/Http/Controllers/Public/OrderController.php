@@ -35,6 +35,16 @@ class OrderController extends Controller
         ]);
     }
 
+    public function duplicate(string $token): RedirectResponse
+    {
+        $order = $this->resolve($token);
+        $result = $this->orders->duplicate($order);
+
+        return redirect()
+            ->route('orders.show', ['token' => $result->managementToken, 'created' => 1])
+            ->with('success', 'A new payment request has been created from this one.');
+    }
+
     public function cancel(string $token): RedirectResponse
     {
         $order = $this->resolve($token);

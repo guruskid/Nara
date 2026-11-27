@@ -73,6 +73,29 @@
         <div class="p-3">{{ $problemPayouts->links() }}</div>
     </div>
 
+    <div class="card overflow-hidden lg:col-span-2">
+        <div class="border-b border-line px-5 py-4"><h2 class="text-sm font-extrabold text-brand-950">Daily reconciliation reports</h2></div>
+        <div class="overflow-x-auto">
+            <table class="table-nara">
+                <thead><tr><th>Date</th><th>Status</th><th>Open review</th><th>Unknown/failed payouts</th><th>Failed webhooks</th><th>Generated</th></tr></thead>
+                <tbody>
+                    @forelse($reports as $report)
+                        <tr>
+                            <td class="font-bold">{{ $report->report_date->format('j M Y') }}</td>
+                            <td><span class="badge {{ $report->status === 'balanced' ? 'badge-green' : 'badge-red' }}">{{ ucfirst($report->status) }}</span></td>
+                            <td>{{ $report->metrics['open_review_orders'] ?? 0 }}</td>
+                            <td>{{ $report->metrics['unknown_or_failed_payouts'] ?? 0 }}</td>
+                            <td>{{ $report->metrics['failed_webhooks'] ?? 0 }}</td>
+                            <td class="text-xs text-slate-500">{{ $report->generated_at?->format('j M Y, g:ia') ?? '—' }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="text-center text-xs text-slate-500">No reports generated yet. Run <code>php artisan nara:daily-reconciliation</code>.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <div class="card p-5">
         <h2 class="text-sm font-extrabold text-brand-950">Recent webhook failures</h2>
         <div class="mt-3 space-y-2">

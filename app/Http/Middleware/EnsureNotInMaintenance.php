@@ -14,7 +14,7 @@ class EnsureNotInMaintenance
     public function handle(Request $request, Closure $next): Response
     {
         if ($this->settings->maintenanceMode() && ! $request->is('admin/*')) {
-            return response()->view('errors.maintenance', [], 503);
+            return response()->view('errors.503', [], 503);
         }
 
         return $next($request);

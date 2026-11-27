@@ -191,6 +191,7 @@ final class NotificationService
             'settlement_initiated' => "NARA: We have sent {$payout} to your bank for {$order->public_reference}. Confirmation is pending.",
             'settlement_successful' => "NARA: {$payout} has been sent to your bank for {$order->public_reference}.",
             'settlement_failed' => "NARA: Settlement for {$order->public_reference} needs attention. Please contact support.",
+            'order_expiring' => "NARA: Payment request {$order->public_reference} expires soon. Ask your payer to send before the deadline.",
             'order_expired' => "NARA: Payment request {$order->public_reference} has expired.",
             'payment_mismatch' => "NARA: A payment for {$order->public_reference} needs review.",
             default => "NARA: Update for payment request {$order->public_reference}.",

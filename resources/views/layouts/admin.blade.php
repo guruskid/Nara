@@ -31,6 +31,7 @@
                         ['admin.dashboard', 'Dashboard', 'M3 12l9-8 9 8M5 10v10h14V10'],
                     ],
                     'Payments' => [
+                        ['admin.transactions.index', 'Transactions', 'M4 5h16v14H4zM4 9h4m4 0h8M4 13h16M4 17h10'],
                         ['admin.orders.index', 'Payment orders', 'M4 5h16v14H4zM4 9h16M8 13h3'],
                         ['admin.collections.index', 'Collections', 'M12 3v18m5-14H9.5a3 3 0 000 6H14a3 3 0 010 6H7'],
                         ['admin.settlements.index', 'Settlements', 'M4 7h16v10H4zM8 12h8'],

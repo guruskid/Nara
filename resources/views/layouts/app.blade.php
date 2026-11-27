@@ -6,18 +6,83 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @php
         $pageTitle = trim($__env->yieldContent('title'));
+        $metaTitle = $pageTitle !== '' ? $pageTitle.' · NARA' : 'NARA — Request. Receive. Done.';
+        $metaDescription = trim($__env->yieldContent('description')) ?: 'Create a payment request in under a minute, share a temporary bank account, and receive automatic settlement. No account required.';
+        $canonical = trim($__env->yieldContent('canonical')) ?: url()->current();
+        $robots = trim($__env->yieldContent('robots'));
+        if ($robots === '') {
+            $robots = request()->routeIs('orders.*', 'pay.*', 'create.*', 'developer.*', 'sandbox.*') ? 'noindex,nofollow' : 'index,follow';
+        }
+        $ogImage = asset('images/og-nara.png');
     @endphp
-    <title>{{ $pageTitle !== '' ? $pageTitle.' · NARA' : 'NARA — Request. Receive. Done.' }}</title>
-    <meta name="description" content="@yield('description', 'Create a payment request in under a minute, share a temporary bank account, and receive automatic settlement. No account required.')">
+    <title>{{ $metaTitle }}</title>
+    <meta name="description" content="{{ $metaDescription }}">
+    <meta name="robots" content="{{ $robots }}">
     <meta name="theme-color" content="#064E3B">
-    <meta property="og:title" content="{{ $pageTitle !== '' ? $pageTitle.' · NARA' : 'NARA — Request. Receive. Done.' }}">
-    <meta property="og:description" content="@yield('description', 'Accountless payment collection across Africa with automatic NGN settlement.')">
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="{{ url()->current() }}">
+    <meta name="author" content="NARA">
+    <meta name="format-detection" content="telephone=no">
+    @if(filled(config('nara.seo.google_site_verification')))
+        <meta name="google-site-verification" content="{{ config('nara.seo.google_site_verification') }}">
+    @endif
+    @if(filled(config('nara.seo.bing_site_verification')))
+        <meta name="msvalidate.01" content="{{ config('nara.seo.bing_site_verification') }}">
+    @endif
+    <link rel="canonical" href="{{ $canonical }}">
+
+    <meta property="og:title" content="{{ $metaTitle }}">
+    <meta property="og:description" content="{{ $metaDescription }}">
+    <meta property="og:type" content="@yield('og_type', 'website')">
+    <meta property="og:url" content="{{ $canonical }}">
     <meta property="og:site_name" content="NARA">
+    <meta property="og:locale" content="en_NG">
+    <meta property="og:image" content="{{ $ogImage }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:alt" content="NARA — Request. Receive. Done. Accountless payment collection.">
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $metaTitle }}">
+    <meta name="twitter:description" content="{{ $metaDescription }}">
+    <meta name="twitter:image" content="{{ $ogImage }}">
+    <meta name="twitter:image:alt" content="NARA — Request. Receive. Done.">
+
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="{{ asset('images/apple-touch-icon.png') }}">
+    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <script type="application/ld+json">
+        {!! json_encode([
+            '@context' => 'https://schema.org',
+            '@graph' => [
+                [
+                    '@type' => 'Organization',
+                    '@id' => url('/').'#organization',
+                    'name' => 'NARA',
+                    'url' => url('/'),
+                    'logo' => asset('images/og-nara.png'),
+                    'description' => 'Accountless payment collection and automatic settlement platform.',
+                    'email' => config('nara.brand.support_email'),
+                ],
+                [
+                    '@type' => 'WebSite',
+                    '@id' => url('/').'#website',
+                    'name' => 'NARA',
+                    'url' => url('/'),
+                    'publisher' => ['@id' => url('/').'#organization'],
+                    'potentialAction' => [
+                        '@type' => 'SearchAction',
+                        'target' => route('track').'?reference={search_term_string}',
+                        'query-input' => 'required name=search_term_string',
+                    ],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
+    </script>
     @stack('head')
+    @if(config('services.turnstile.enabled') && config('services.turnstile.site_key'))
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    @endif
 </head>
 <body class="flex min-h-screen flex-col bg-canvas text-ink antialiased">
     <header x-data="{ open: false }" class="sticky top-0 z-40 border-b border-line/80 bg-canvas/90 backdrop-blur">
@@ -103,6 +168,7 @@
                     <li><a class="hover:text-brand-900" href="{{ route('contact') }}">Contact</a></li>
                     <li><a class="hover:text-brand-900" href="{{ route('faq') }}">FAQ</a></li>
                     <li><a class="hover:text-brand-900" href="{{ route('security') }}">Security</a></li>
+                    <li><a class="hover:text-brand-900" href="{{ route('status') }}">Status</a></li>
                 </ul>
             </div>
             <div>

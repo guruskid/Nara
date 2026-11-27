@@ -16,16 +16,24 @@ use App\Http\Controllers\Admin\ReconciliationController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SettlementController;
+use App\Http\Controllers\Admin\TransactionController;
 use App\Http\Controllers\Admin\WebhookController;
+use App\Http\Controllers\Auth\EmailVerificationController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\PortalAuthController;
 use App\Http\Controllers\Developer\DashboardController as DeveloperDashboardController;
 use App\Http\Controllers\Developer\LiveAccessController as DeveloperLiveAccessController;
+use App\Http\Controllers\Developer\ProfileController as DeveloperProfileController;
 use App\Http\Controllers\Developer\SecurityController as DeveloperSecurityController;
+use App\Http\Controllers\Public\ComingSoonController;
 use App\Http\Controllers\Public\OrderController;
 use App\Http\Controllers\Public\OrderWizardController;
 use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\PaymentController;
+use App\Http\Controllers\Public\PricingController;
 use App\Http\Controllers\Public\SandboxController;
+use App\Http\Controllers\Public\SeoController;
+use App\Http\Controllers\Public\StatusController;
 use App\Http\Controllers\Webhooks\ProviderWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,6 +43,7 @@ Route::middleware('maintenance')->group(function (): void {
     Route::get('/ngn-collections', [PageController::class, 'ngn'])->name('ngn');
     Route::get('/usd-collections', [PageController::class, 'usd'])->name('usd');
     Route::get('/pricing', [PageController::class, 'pricing'])->name('pricing');
+    Route::post('/pricing/estimate', [PricingController::class, 'estimate'])->middleware('throttle:pricing-estimate')->name('pricing.estimate');
     Route::get('/faq', [PageController::class, 'faq'])->name('faq');
     Route::get('/contact', [PageController::class, 'contact'])->name('contact');
     Route::post('/contact', [PageController::class, 'submitContact'])->middleware('throttle:contact')->name('contact.submit');
@@ -42,6 +51,8 @@ Route::middleware('maintenance')->group(function (): void {
     Route::get('/privacy', [PageController::class, 'privacy'])->name('privacy');
     Route::get('/refund-policy', [PageController::class, 'refunds'])->name('refunds');
     Route::get('/security', [PageController::class, 'security'])->name('security');
+    Route::get('/status', StatusController::class)->name('status');
+    Route::get('/coming-soon', [ComingSoonController::class, 'show'])->name('coming-soon');
     Route::get('/track', [PageController::class, 'track'])->middleware('throttle:track-order')->name('track');
     Route::get('/developers', [PageController::class, 'developers'])->name('developers');
 
@@ -60,11 +71,13 @@ Route::middleware('maintenance')->group(function (): void {
     Route::post('/orders', [OrderWizardController::class, 'create'])->middleware('throttle:create-order')->name('orders.store');
 
     Route::get('/order/{token}', [OrderController::class, 'show'])->name('orders.show');
+    Route::post('/order/{token}/duplicate', [OrderController::class, 'duplicate'])->middleware('throttle:create-order')->name('orders.duplicate');
     Route::post('/order/{token}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:create-order')->name('orders.cancel');
     Route::get('/order/{token}/receipt', [OrderController::class, 'receipt'])->name('orders.receipt');
 
     Route::get('/pay/{token}', [PaymentController::class, 'show'])->name('pay.show');
     Route::get('/pay/{token}/receipt', [PaymentController::class, 'receipt'])->name('pay.receipt');
+    Route::post('/pay/{token}/receipt-email', [PaymentController::class, 'emailReceipt'])->middleware('throttle:payer-receipt')->name('pay.receipt.email');
     Route::get('/pay/{token}/qr.png', [PaymentController::class, 'qr'])->middleware('throttle:status-poll')->name('pay.qr');
 
     Route::get('/sandbox/pay/{token}', [SandboxController::class, 'show'])->name('sandbox.show');
@@ -79,14 +92,26 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/login/mfa/email', [PortalAuthController::class, 'sendEmailCode'])->middleware('throttle:portal-login')->name('login.mfa.challenge.email');
     Route::get('/register', [PortalAuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [PortalAuthController::class, 'register'])->middleware('throttle:portal-login')->name('register.store');
+    Route::get('/forgot-password', [PasswordResetController::class, 'showRequest'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'send'])->middleware('throttle:password-reset')->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showReset'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:password-reset')->name('password.store');
 });
 
-Route::post('/logout', [PortalAuthController::class, 'logout'])->middleware('auth')->name('logout');
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [PortalAuthController::class, 'logout'])->name('logout');
+    Route::get('/email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
+    Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])->middleware(['signed', 'throttle:6,1'])->name('verification.verify');
+    Route::post('/email/verification-notification', [EmailVerificationController::class, 'send'])->middleware('throttle:6,1')->name('verification.send');
+});
 
 Route::prefix('developer')->name('developer.')->middleware(['auth', 'developer'])->group(function (): void {
     Route::get('/', [DeveloperDashboardController::class, 'index'])->name('dashboard');
     Route::post('/api-keys', [DeveloperDashboardController::class, 'storeKey'])->name('api-keys.store');
     Route::post('/api-keys/{client}/revoke', [DeveloperDashboardController::class, 'revokeKey'])->name('api-keys.revoke');
+    Route::get('/profile', [DeveloperProfileController::class, 'edit'])->name('profile');
+    Route::patch('/profile', [DeveloperProfileController::class, 'update'])->name('profile.update');
+    Route::put('/profile/password', [DeveloperProfileController::class, 'updatePassword'])->name('profile.password');
     Route::get('/security', [DeveloperSecurityController::class, 'index'])->name('security');
     Route::get('/security/mfa', [DeveloperSecurityController::class, 'showMfaSetup'])->name('security.mfa.setup');
     Route::post('/security/mfa', [DeveloperSecurityController::class, 'storeMfaSetup'])->name('security.mfa.store');
@@ -96,6 +121,8 @@ Route::prefix('developer')->name('developer.')->middleware(['auth', 'developer']
     Route::get('/live-access', [DeveloperLiveAccessController::class, 'show'])->name('live-access.show');
     Route::post('/live-access', [DeveloperLiveAccessController::class, 'store'])->name('live-access.store');
 });
+
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 
 Route::post('/webhooks/{provider}', ProviderWebhookController::class)
     ->middleware('throttle:webhooks')
@@ -120,6 +147,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/security', [AuthController::class, 'showSecurity'])->name('security');
         Route::post('/security/email/enable', [AuthController::class, 'enableEmailMfa'])->name('security.email.enable');
         Route::post('/security/email/disable', [AuthController::class, 'disableEmailMfa'])->name('security.email.disable');
+
+        Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
 
         Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');

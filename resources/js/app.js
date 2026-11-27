@@ -150,6 +150,63 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 
+
+    Alpine.data('pricingCalculator', (url, currencies, initialCurrency = 'NGN', initialAmount = '100000') => ({
+        currency: initialCurrency,
+        amount: initialAmount,
+        result: null,
+        loading: false,
+        error: '',
+        timer: null,
+        init() {
+            this.calculate();
+        },
+        schedule() {
+            clearTimeout(this.timer);
+            this.result = null;
+            this.error = '';
+            this.timer = setTimeout(() => this.calculate(), 450);
+        },
+        async calculate() {
+            if (! this.amount || Number(this.amount) <= 0) {
+                return;
+            }
+            this.loading = true;
+            this.error = '';
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({ currency: this.currency, amount: this.amount }),
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    this.result = data.data;
+                } else {
+                    this.result = null;
+                    this.error = data.message || 'Could not calculate this quote.';
+                }
+            } catch {
+                this.result = null;
+                this.error = 'The live quote service is temporarily unavailable.';
+            } finally {
+                this.loading = false;
+            }
+        },
+        currencyLabel() {
+            const found = currencies.find((item) => item.code === this.currency);
+            return found ? found.label : this.currency;
+        },
+        currencySymbol() {
+            const found = currencies.find((item) => item.code === this.currency);
+            return found ? found.symbol : '';
+        },
+    }));
+
     Alpine.data('revealAccount', (url) => ({
         revealed: false,
         account: null,
@@ -170,3 +227,9 @@ document.addEventListener('alpine:init', () => {
 });
 
 Alpine.start();
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}

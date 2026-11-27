@@ -43,6 +43,10 @@
             <button type="button" class="btn btn-secondary btn-sm" x-data="copyButton(@js(route('orders.show', ['token' => $managementToken])))" @click="copy()">
                 <span x-text="copied ? 'Copied' : 'Copy private link'"></span>
             </button>
+            <form method="POST" action="{{ route('orders.duplicate', ['token' => $managementToken]) }}" onsubmit="return confirm('Create a new payment request with the same details?');">
+                @csrf
+                <button class="btn btn-secondary btn-sm" type="submit">Request again</button>
+            </form>
         </div>
     </div>
 
@@ -133,6 +137,14 @@
                 <div class="mt-4 flex flex-col gap-2 sm:flex-row">
                     <input class="input flex-1 font-mono text-xs" readonly value="{{ $order->payUrl() }}" aria-label="Payment link">
                     <button type="button" class="btn btn-primary btn-sm" x-data="copyButton(@js($order->payUrl()))" @click="copy()" x-text="copied ? 'Copied' : 'Copy link'"></button>
+                </div>
+
+                @php
+                    $shareText = 'Pay '.$order->collectionMoney()->format().' to '.$order->creator_name.' via NARA: '.$order->payUrl();
+                @endphp
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <a href="https://wa.me/?text={{ urlencode($shareText) }}" target="_blank" rel="noopener" class="btn btn-soft btn-sm">Share on WhatsApp</a>
+                    <button type="button" class="btn btn-secondary btn-sm" x-data @click="if (navigator.share) { navigator.share({ title: 'NARA payment request', text: @js($shareText), url: @js($order->payUrl()) }).catch(() => {}); } else { navigator.clipboard.writeText(@js($order->payUrl())); }">Share</button>
                 </div>
 
                 <div class="mt-4 flex items-center gap-4 rounded-xl border border-line p-4">

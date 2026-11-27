@@ -39,6 +39,7 @@
         <span>I agree to the <a href="{{ route('terms') }}" target="_blank" class="font-bold text-brand-900 underline">Terms</a> and <a href="{{ route('privacy') }}" target="_blank" class="font-bold text-brand-900 underline">Privacy Policy</a>.</span>
     </label>
     @error('terms_accepted')<p class="error">{{ $message }}</p>@enderror
+    <x-turnstile />
     <button class="btn btn-primary h-11 w-full" type="submit">Create developer account</button>
 </form>
 

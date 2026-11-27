@@ -132,6 +132,16 @@ Returns the current server-side order status. The token is the public token from
 
 No beneficiary details, bank account numbers or internal IDs are returned.
 
+### `POST /pricing/estimate`
+
+Public website pricing calculator. Accepts `currency` and `amount`, returns commission, provider fee, rate (for cross-border), gross and estimated net settlement. It uses a live provider quote and does not persist a quote or create an order.
+
+```json
+{"currency":"GHS","amount":"250"}
+```
+
+Rate-limited. The result is an estimate; settlement uses an executable quote at the time of conversion.
+
 ### `GET /api/v1/health`
 
 ```json

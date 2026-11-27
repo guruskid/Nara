@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\ApiClient;
+use App\Models\ApiRequestLog;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -42,6 +43,19 @@ class AuthenticateApiClient
 
         $request->attributes->set('api_client', $client);
 
-        return $next($request);
+        $startedAt = microtime(true);
+        $response = $next($request);
+
+        ApiRequestLog::create([
+            'api_client_id' => $client->id,
+            'method' => $request->method(),
+            'path' => '/'.ltrim($request->path(), '/'),
+            'status_code' => $response->getStatusCode(),
+            'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+        ]);
+
+        return $response;
     }
 }

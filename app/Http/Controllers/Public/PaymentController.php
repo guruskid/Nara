@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Public;
 
 use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
+use App\Mail\PayerReceipt;
 use App\Models\PaymentOrder;
+use App\Rules\Turnstile;
 use App\Support\OrderTracker;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Color\Color;
@@ -12,7 +14,10 @@ use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -28,6 +33,34 @@ class PaymentController extends Controller
             'publicToken' => $token,
             'sandbox' => $order->payment_provider === 'sandbox' && ! app()->environment('production'),
         ]);
+    }
+
+    public function emailReceipt(Request $request, string $token): RedirectResponse
+    {
+        $order = $this->resolve($token);
+
+        $validated = $request->validate([
+            'email' => ['required', 'email:rfc', 'max:190'],
+            'cf-turnstile-response' => Turnstile::rules(),
+        ]);
+
+        $email = mb_strtolower($validated['email']);
+        $order->update([
+            'payer_email_encrypted' => $email,
+            'payer_email_hash' => hash('sha256', $email),
+        ]);
+
+        if ($order->paid_at !== null) {
+            try {
+                Mail::to($email)->send(new PayerReceipt($order->refresh()));
+            } catch (\Throwable $exception) {
+                return back()->withErrors(['email' => 'We could not send the receipt email. Please try again shortly.']);
+            }
+
+            return back()->with('payer_receipt', 'Receipt sent to '.$email.'.');
+        }
+
+        return back()->with('payer_receipt', 'Saved. We will email the receipt to '.$email.' when payment is confirmed.');
     }
 
     public function status(string $token): JsonResponse

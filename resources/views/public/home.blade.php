@@ -1,5 +1,8 @@
 @extends('layouts.app')
 
+@section('title', 'Accountless payment collection across Africa')
+@section('description', 'Create a payment request, share a temporary account and receive automatic settlement in naira. Collect in NGN, African currencies or USD with no account required.')
+
 @section('content')
 <section class="relative overflow-hidden">
     <div class="pointer-events-none absolute inset-0 -z-10">
