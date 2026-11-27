@@ -8,6 +8,7 @@
     <meta name="theme-color" content="#064E3B">
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @vite('resources/css/app.css')
+    @fonts
 </head>
 <body class="flex min-h-screen flex-col bg-canvas text-ink antialiased">
     <header class="border-b border-line bg-white/80">

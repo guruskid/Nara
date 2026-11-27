@@ -11,6 +11,7 @@
     <meta name="robots" content="noindex,nofollow">
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @fonts
 </head>
 <body class="min-h-screen bg-[#f4f7f4] text-ink antialiased" x-data="{ sidebar: false }">
 <div class="lg:flex">

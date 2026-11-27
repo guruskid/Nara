@@ -51,6 +51,7 @@
     <link rel="apple-touch-icon" href="{{ asset('images/apple-touch-icon.png') }}">
     <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @fonts
     <script type="application/ld+json">
         {!! json_encode([
             '@context' => 'https://schema.org',

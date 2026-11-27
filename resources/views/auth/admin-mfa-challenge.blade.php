@@ -8,6 +8,7 @@
     <meta name="robots" content="noindex,nofollow">
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @fonts
 </head>
 <body class="flex min-h-screen items-center justify-center bg-brand-950 px-5 py-10 antialiased">
 <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
