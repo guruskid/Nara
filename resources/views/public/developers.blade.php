@@ -65,7 +65,7 @@
                 <h2 class="text-xl font-extrabold text-brand-950">Create an order</h2>
                 <p class="mt-2 text-sm leading-relaxed text-slate-600">Send a fixed amount, or omit <code class="rounded bg-slate-100 px-1">amount</code> for an open-amount request where the payer chooses.</p>
                 <pre class="mt-4 overflow-x-auto rounded-xl bg-slate-950 p-4 text-[0.72rem] leading-relaxed text-slate-100"><code>@verbatim
-curl -X POST https://getnara.com/api/v1/payment-orders \
+curl -X POST https://usenara.ng/api/v1/payment-orders \
   -H "X-API-Key: nara_sandbox_your_key" \
   -H "Content-Type: application/json" \
   -d '{
@@ -86,7 +86,7 @@ curl -X POST https://getnara.com/api/v1/payment-orders \
                 <pre class="mt-2 overflow-x-auto rounded-xl bg-slate-950 p-4 text-[0.72rem] leading-relaxed text-slate-100"><code>@verbatim
 $response = Http::withHeaders([
     'X-API-Key' => config('services.nara.key'),
-])->post('https://getnara.com/api/v1/payment-orders', [
+])->post('https://usenara.ng/api/v1/payment-orders', [
     'collection_currency' => 'NGN',
     'amount' => '10000.00',
     'expiry_minutes' => 60,
@@ -122,8 +122,8 @@ Storage::put('nara-management-'.$order['reference'], $order['management_url']);
       "account_name": "NARA / ROBERT",
       "expires_at": "2026-11-26T12:00:00+00:00"
     },
-    "payment_url": "https://getnara.com/pay/...",
-    "management_url": "https://getnara.com/order/..."
+    "payment_url": "https://usenara.ng/pay/...",
+    "management_url": "https://usenara.ng/order/..."
   }
 }
 @endverbatim</code></pre>
@@ -142,7 +142,7 @@ X-API-Key: nara_sandbox_your_key</code></pre>
                 <h2 class="text-xl font-extrabold text-brand-950">Sandbox</h2>
                 <p class="mt-2 text-sm leading-relaxed text-slate-600">When the sandbox provider is active, simulate a payment after creating a sandbox order:</p>
                 <pre class="mt-3 overflow-x-auto rounded-xl bg-slate-950 p-4 text-[0.72rem] leading-relaxed text-slate-100"><code>@verbatim
-curl -X POST https://getnara.com/api/v1/sandbox/payment-orders/NARA-ABC123XYZ/pay \
+curl -X POST https://usenara.ng/api/v1/sandbox/payment-orders/NARA-ABC123XYZ/pay \
   -H "X-API-Key: nara_sandbox_your_key" \
   -H "Content-Type: application/json" \
   -d '{"amount":"250.00"}'

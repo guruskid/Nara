@@ -19,7 +19,7 @@ class DashboardController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $clients = $user->apiClients()->latest()->get();
+        $clients = $user->accessibleApiClients()->latest()->get();
         $apiLogs = ApiRequestLog::query()
             ->whereIn('api_client_id', $clients->pluck('id'))
             ->latest('id')
@@ -35,6 +35,7 @@ class DashboardController extends Controller
 
         return view('developer.dashboard', [
             'user' => $user->load('liveRequest'),
+            'organisation' => $user->currentOrganisation(),
             'clients' => $clients,
             'orders' => $orders,
             'apiLogs' => $apiLogs,

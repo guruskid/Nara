@@ -33,8 +33,8 @@ Do not run `migrate:fresh` or `db:seed` in production. Use `db:seed` only for in
 ```dotenv
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://getnara.com
-NARA_DOMAIN=getnara.com
+APP_URL=https://usenara.ng
+NARA_DOMAIN=usenara.ng
 NARA_FORCE_HTTPS=true
 SESSION_ENCRYPT=true
 SESSION_SECURE_COOKIE=true
@@ -49,20 +49,20 @@ Use a secret manager or server environment file with strict permissions (`600`).
 ```nginx
 server {
     listen 80;
-    server_name getnara.com www.getnara.com;
-    return 301 https://getnara.com$request_uri;
+    server_name usenara.ng www.usenara.ng;
+    return 301 https://usenara.ng$request_uri;
 }
 
 server {
     listen 443 ssl http2;
-    server_name getnara.com;
+    server_name usenara.ng;
     root /var/www/nara/public;
 
     index index.php;
     client_max_body_size 4m;
 
-    ssl_certificate     /etc/letsencrypt/live/getnara.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/getnara.com/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/usenara.ng/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/usenara.ng/privkey.pem;
 
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
@@ -150,9 +150,9 @@ The scheduler runs `nara:expire-orders` every minute and `nara:check-payouts` ev
 Register these provider callbacks:
 
 ```text
-https://getnara.com/webhooks/monnify
-https://getnara.com/webhooks/flutterwave
-https://getnara.com/webhooks/fincra
+https://usenara.ng/webhooks/monnify
+https://usenara.ng/webhooks/flutterwave
+https://usenara.ng/webhooks/fincra
 ```
 
 Ensure the provider's signature secret matches the environment. Test with the provider's sandbox first. Do not expose `webhooks/sandbox` in production; the controller and provider both refuse production execution.
@@ -184,3 +184,71 @@ Use Sentry/Bugsnag or Laravel Nightwatch/Cloud monitoring. Redact account number
 8. Only then enable additional currencies/providers.
 
 Do not claim live USD or non-NGN African collection support until the provider contract, corridor, sandbox test and production approval are all confirmed.
+
+
+## Organisation and statement features
+
+- Every developer belongs to an organisation. Personal organisations are created automatically.
+- Owners and admins manage members at `/developer/organisation`.
+- Shared organisation clients are visible to all members.
+- Monthly statements and CSV exports are available at `/developer/statements`.
+
+## Observability
+
+Set `SENTRY_LARAVEL_DSN` to enable Sentry error tracking. Sentry is installed but disabled when the DSN is empty.
+
+Every response includes `X-Request-ID`; the same ID is added to application logs and Sentry tags.
+
+Queue monitoring:
+
+```bash
+php artisan nara:queue-heartbeat   # scheduled every minute by the worker/scheduler
+php artisan nara:monitor-health    # scheduled every five minutes
+php artisan nara:alert-failed-jobs # scheduled every fifteen minutes
+```
+
+`GET /api/v1/health` reports database, cache, storage, failed jobs and queue worker heartbeat.
+
+## Smoke tests
+
+CI runs `scripts/smoke.sh` against `php artisan serve` after the test suite. Run it locally:
+
+```bash
+BASE_URL=http://127.0.0.1:8000 ./scripts/smoke.sh
+```
+
+The script checks public pages, admin login, health and the request ID header.
+
+
+## Phase 8 operational settings
+
+```env
+NARA_ADMIN_IP_ALLOWLIST=
+```
+
+Monthly KYC retention run:
+
+```bash
+php artisan nara:prune-kyc-documents --days=365 --force
+```
+
+Backup automation:
+
+```bash
+DB_DATABASE=nara DB_USERNAME=nara DB_PASSWORD=... \
+  BACKUP_DIR=/var/backups/nara BACKUP_GPG_RECIPIENT=ops@example.com \
+  ./scripts/backup.sh
+```
+
+Schedule it daily with cron and monitor the output.
+
+
+## Sensitive settings integrity
+
+KYC and risk settings require dual approval and are logged. The scheduled command:
+
+```bash
+php artisan nara:verify-settings
+```
+
+runs hourly and alerts super administrators if a sensitive setting differs from the last approved value or its code default. This detects direct database edits that bypass the admin approval workflow.

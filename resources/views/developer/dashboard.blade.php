@@ -19,11 +19,14 @@
         <div>
             <p class="text-xs font-extrabold uppercase tracking-[0.14em] text-brand-600">Developer portal</p>
             <h1 class="mt-2 text-3xl font-extrabold tracking-[-0.03em] text-brand-950">Welcome, {{ $user->name }}</h1>
-            <p class="mt-1 text-sm text-slate-600">{{ $user->company_name ?: 'Independent developer' }} · {{ $user->email }}</p>
+            <p class="mt-1 text-sm text-slate-600">{{ $organisation?->name ?? ($user->company_name ?: 'Independent developer') }} · {{ $user->email }}</p>
         </div>
         <div class="flex gap-2">
             <a href="{{ route('developer.profile') }}" class="btn btn-secondary btn-sm">Profile</a>
             <a href="{{ route('developer.security') }}" class="btn btn-secondary btn-sm">Security</a>
+            <a href="{{ route('developer.webhooks.index') }}" class="btn btn-secondary btn-sm">Webhooks</a>
+            <a href="{{ route('developer.organisation.show') }}" class="btn btn-secondary btn-sm">Team</a>
+            <a href="{{ route('developer.statements.index') }}" class="btn btn-secondary btn-sm">Statements</a>
             <a href="{{ route('developers') }}" class="btn btn-secondary btn-sm">API guide</a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf

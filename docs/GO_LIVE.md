@@ -52,7 +52,7 @@ Set the production environment:
 ```dotenv
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://getnara.com
+APP_URL=https://usenara.ng
 NARA_FORCE_HTTPS=true
 SESSION_SECURE_COOKIE=true
 NARA_SANDBOX_ENABLED=false

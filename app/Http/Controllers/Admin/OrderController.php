@@ -13,6 +13,8 @@ use App\Models\PaymentOrder;
 use App\Services\Admin\AuditService;
 use App\Services\Collections\CollectionService;
 use App\Services\Payments\PaymentProviderManager;
+use App\Services\Risk\ApprovalService;
+use App\Services\Risk\FraudRiskService;
 use App\Services\Settlements\PayoutService;
 use App\Services\Settlements\ReconciliationService;
 use App\Support\Money;
@@ -85,7 +87,7 @@ class OrderController extends Controller
     public function show(PaymentOrder $order): View
     {
         $order->load([
-            'beneficiary', 'virtualAccount', 'collections', 'attempts',
+            'beneficiary.kycRecords', 'virtualAccount', 'collections', 'attempts',
             'settlement.payouts', 'commission', 'quotes', 'conversions',
             'refunds', 'events', 'providerTransactions',
         ]);
@@ -129,6 +131,23 @@ class OrderController extends Controller
             $amount = $request->validated('refund_amount')
                 ? Money::fromDecimal((string) $request->validated('refund_amount'), $order->collection_currency)
                 : $order->collectionMoney();
+
+            app(FraudRiskService::class)->assessRefund($order, $amount->minor);
+
+            if (app(ApprovalService::class)->requiresApproval($amount->minor)) {
+                $approval = app(ApprovalService::class)->request('refund', $order, [
+                    'order_id' => $order->id,
+                    'amount_minor' => $amount->minor,
+                    'currency' => $amount->currency->value,
+                    'reason' => $note,
+                ], $admin);
+
+                $this->audit->log('order.refund_approval_requested', 'Refund for '.$order->public_reference.' requires a second administrator.', $order, [
+                    'amount' => $amount->toDecimal(), 'approval_id' => $approval->id,
+                ]);
+
+                return back()->with('success', 'Refund recorded for dual approval. A different administrator must approve it.');
+            }
 
             $refund = $this->reconciliation->refund($order, $admin, $amount, $note);
             $this->audit->log('order.refunded', 'Requested refund for '.$order->public_reference.'.', $order, [
@@ -183,6 +202,18 @@ class OrderController extends Controller
 
         if ($payout === null) {
             return back()->withErrors(['payout' => 'No payout exists for this order.']);
+        }
+
+        if (app(ApprovalService::class)->requiresApproval((int) $payout->amount_minor)) {
+            $approval = app(ApprovalService::class)->request('payout_retry', $payout, [
+                'payout_id' => $payout->id,
+            ], $admin);
+
+            $this->audit->log('payout.retry_approval_requested', 'Payout retry requires a second administrator.', $order, [
+                'payout_id' => $payout->id, 'approval_id' => $approval->id,
+            ]);
+
+            return back()->with('success', 'Payout retry recorded for dual approval. A different administrator must approve it.');
         }
 
         try {

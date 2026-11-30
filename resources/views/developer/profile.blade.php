@@ -75,5 +75,39 @@
         </div>
         <button class="btn btn-primary mt-4" type="submit">Change password</button>
     </form>
+
+    <div class="card mt-4 p-5">
+        <h2 class="text-sm font-extrabold text-brand-950">Your data</h2>
+        <p class="mt-1 text-xs leading-relaxed text-slate-500">Download a JSON copy of your account, API clients, live access request, saved beneficiaries and recent payment orders.</p>
+        <a href="{{ route('developer.profile.export') }}" class="btn btn-secondary btn-sm mt-3">Download my data</a>
+
+        <div class="mt-5 border-t border-line pt-4">
+            <h3 class="text-xs font-extrabold text-red-800">Delete account</h3>
+            @if($deletionRequest)
+                <p class="mt-1 text-xs text-slate-600">A deletion request is pending review since {{ $deletionRequest->requested_at?->format('j M Y') }}.</p>
+                <form method="POST" action="{{ route('developer.profile.deletion.cancel') }}" class="mt-2">
+                    @csrf
+                    @method('DELETE')
+                    <button class="btn btn-secondary btn-sm" type="submit">Cancel request</button>
+                </form>
+            @else
+                <p class="mt-1 text-xs leading-relaxed text-slate-500">Deletion is reviewed by support to preserve financial records required by law. Your account stays active until the request is processed.</p>
+                <form method="POST" action="{{ route('developer.profile.deletion') }}" class="mt-3 space-y-3" onsubmit="return confirm('Submit an account deletion request?');">
+                    @csrf
+                    <div>
+                        <label class="field-label" for="reason">Reason (optional)</label>
+                        <textarea class="input min-h-20" id="reason" name="reason" maxlength="1000">{{ old('reason') }}</textarea>
+                        @error('reason')<p class="error">{{ $message }}</p>@enderror
+                    </div>
+                    <label class="flex items-start gap-2 text-xs text-slate-600">
+                        <input type="checkbox" name="confirm_deletion" value="1" class="mt-0.5 h-4 w-4 rounded border-line text-red-700" required>
+                        I understand my account will be deactivated and my API keys revoked after review.
+                    </label>
+                    @error('confirm_deletion')<p class="error">{{ $message }}</p>@enderror
+                    <button class="btn btn-secondary btn-sm text-red-700" type="submit">Request account deletion</button>
+                </form>
+            @endif
+        </div>
+    </div>
 </div>
 @endsection

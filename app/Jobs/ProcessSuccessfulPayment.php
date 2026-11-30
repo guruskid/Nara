@@ -6,6 +6,8 @@ use App\Enums\OrderStatus;
 use App\Enums\SettlementStatus;
 use App\Models\PaymentOrder;
 use App\Models\PaymentOrderEvent;
+use App\Services\Admin\EmergencyControlService;
+use App\Services\Compliance\BeneficiaryVerificationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -20,7 +22,7 @@ class ProcessSuccessfulPayment implements ShouldQueue
 
     public function __construct(public readonly int $orderId) {}
 
-    public function handle(): void
+    public function handle(BeneficiaryVerificationService $verification): void
     {
         $order = PaymentOrder::query()->find($this->orderId);
 
@@ -29,6 +31,32 @@ class ProcessSuccessfulPayment implements ShouldQueue
         }
 
         if ($order->status === OrderStatus::Settled || $order->settlement?->status === SettlementStatus::Paid) {
+            return;
+        }
+
+        if (app(EmergencyControlService::class)->enabled('pause_settlements')) {
+            PaymentOrderEvent::create([
+                'payment_order_id' => $order->id,
+                'event_type' => 'settlement.emergency_paused',
+                'description' => 'Automatic settlement paused by an emergency control.',
+                'actor_type' => 'system',
+                'occurred_at' => now(),
+            ]);
+
+            return;
+        }
+
+        $verificationResult = $verification->evaluatePayment($order);
+
+        if ($verificationResult['hold']) {
+            PaymentOrderEvent::create([
+                'payment_order_id' => $order->id,
+                'event_type' => 'settlement.blocked_by_verification',
+                'description' => $verificationResult['reason'] ?? 'Settlement held pending verification.',
+                'actor_type' => 'system',
+                'occurred_at' => now(),
+            ]);
+
             return;
         }
 

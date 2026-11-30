@@ -41,7 +41,7 @@ No-indexed:
 `public/robots.txt` disallows the private areas and points to:
 
 ```text
-https://getnara.com/sitemap.xml
+https://usenara.ng/sitemap.xml
 ```
 
 Update the domain in `robots.txt` if deploying elsewhere.

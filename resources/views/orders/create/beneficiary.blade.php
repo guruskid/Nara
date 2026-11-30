@@ -13,6 +13,8 @@
 
     @include('partials.flashes')
 
+    @include('partials.settlement-country')
+
     <form method="POST" action="{{ route('create.beneficiary.verify') }}" class="mt-7 space-y-5"
           x-data="bankValidation(@js(route('create.beneficiary.validate')), @js($draft['bank_code'] ?? ''), @js($draft['account_number'] ?? ''), @js($draft['verified_at'] ?? null ? ($draft['account_name'] ?? '') : ''), @js($draft['bank_name'] ?? ''))"
           @submit="submitting = true">
@@ -35,11 +37,31 @@
                     @error('bank_code')<p class="error">{{ $message }}</p>@enderror
                 </div>
 
+                @if($savedBeneficiaries->isNotEmpty())
+                    <div class="rounded-xl border border-line bg-canvas p-3">
+                        <p class="text-[0.65rem] font-extrabold uppercase tracking-wider text-slate-500">Saved accounts</p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            @foreach($savedBeneficiaries as $saved)
+                                <button type="button" class="btn btn-secondary btn-sm" data-bank="{{ $saved->bank_code }}" data-account="{{ $saved->accountNumber() }}" @click="bank = $el.dataset.bank; account = $el.dataset.account; onAccountInput()">
+                                    {{ $saved->bank_name }} · {{ $saved->maskedAccountNumber() }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 <div>
                     <label class="field-label" for="account_number">Account number</label>
                     <input id="account_number" name="account_number" x-model="account" @input="onAccountInput()" inputmode="numeric" maxlength="10" autocomplete="off" value="{{ old('account_number', $draft['account_number'] ?? '') }}" class="input font-mono tracking-wider @error('account_number') input-error @enderror" placeholder="0123456789" required>
                     @error('account_number')<p class="error">{{ $message }}</p>@enderror
                     <p class="help">We will show the verified account name before you create the request.</p>
+
+                    @auth
+                        <label class="mt-3 flex items-center gap-2 text-xs font-semibold text-slate-600">
+                            <input type="checkbox" name="save_beneficiary" value="1" class="h-4 w-4 rounded border-line text-brand-900" @checked(old('save_beneficiary'))>
+                            Save this bank account for next time
+                        </label>
+                    @endauth
 
                     <div x-show="loading" x-cloak class="mt-3 rounded-xl border border-line bg-canvas px-3 py-2.5 text-xs font-bold text-slate-600">
                         Checking account with the bank…

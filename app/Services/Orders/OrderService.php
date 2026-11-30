@@ -8,10 +8,14 @@ use App\Enums\ProviderCapability;
 use App\Events\OrderCreated;
 use App\Models\PaymentOrder;
 use App\Models\VirtualAccount;
+use App\Services\Admin\EmergencyControlService;
 use App\Services\Beneficiaries\BeneficiaryService;
 use App\Services\Conversions\PricingService;
 use App\Services\Payments\PaymentProviderManager;
 use App\Services\Payments\VirtualAccountService;
+use App\Services\Risk\EmailDomainIntelligenceService;
+use App\Services\Risk\FraudRiskService;
+use App\Services\Risk\IdentityGraphService;
 use App\Services\SettingService;
 use App\Support\Money;
 use App\Support\OrderCreationResult;
@@ -29,6 +33,9 @@ final class OrderService
         private readonly PaymentProviderManager $providers,
         private readonly VirtualAccountService $virtualAccounts,
         private readonly OrderEventRecorder $events,
+        private readonly FraudRiskService $risk,
+        private readonly IdentityGraphService $identityGraph,
+        private readonly EmailDomainIntelligenceService $emailIntelligence,
     ) {}
 
     /**
@@ -49,6 +56,12 @@ final class OrderService
      */
     public function create(array $data): OrderCreationResult
     {
+        if ($this->emailIntelligence->isDisposableEmail((string) ($data['creator_email'] ?? ''))) {
+            throw ValidationException::withMessages([
+                'creator_email' => 'Temporary or disposable email addresses are not allowed. Please use a permanent email address.',
+            ]);
+        }
+
         $collectionCurrency = Currency::tryFrom(strtoupper($data['collection_currency']));
         $settlementCurrency = Currency::tryFrom(strtoupper($data['settlement_currency']));
 
@@ -74,6 +87,10 @@ final class OrderService
 
         if ($this->settings->maintenanceMode()) {
             throw ValidationException::withMessages(['amount' => 'NARA is temporarily not accepting new payment requests. Please try again shortly.']);
+        }
+
+        if (app(EmergencyControlService::class)->enabled('pause_new_orders')) {
+            throw ValidationException::withMessages(['amount' => 'New payment requests are temporarily paused. Please try again later.']);
         }
 
         $isOpenAmount = blank($data['amount'] ?? null);
@@ -118,7 +135,7 @@ final class OrderService
             'bank_name' => (string) ($data['bank_name'] ?? ''),
             'account_number' => (string) $data['account_number'],
             'country' => 'NG',
-        ], $settlementCurrency);
+        ], $settlementCurrency, (string) $data['creator_email'], (string) $data['creator_name'], $data['creator_phone'] ?? null);
 
         $estimate = $amount === null
             ? $this->pricing->openEstimate($collectionCurrency, $settlementCurrency)
@@ -156,9 +173,11 @@ final class OrderService
             'creator_name' => $data['creator_name'],
             'creator_email_encrypted' => $data['creator_email'],
             'creator_email_hash' => hash('sha256', mb_strtolower(trim($data['creator_email']))),
+            'creator_email_verified_at' => $data['creator_email_verified_at'] ?? null,
             'creator_phone_encrypted' => $data['creator_phone'] ?? null,
             'payment_expires_at' => $expiresAt,
             'customer_note' => $data['customer_note'] ?? null,
+            'device_hash' => request()->attributes->get('device_hash'),
             'metadata' => [
                 'terms_version' => config('nara.compliance.terms_version'),
                 'terms_accepted_at' => now()->toIso8601String(),
@@ -171,6 +190,30 @@ final class OrderService
 
         if ($estimate->quote !== null && $estimate->quote->payment_order_id === null) {
             $estimate->quote->update(['payment_order_id' => $order->id]);
+        }
+
+        $this->identityGraph->recordBeneficiary($beneficiary, $order);
+
+        $riskStatus = $this->risk->assessOrder($order);
+
+        if ((int) ($order->collection_amount_minor ?? 0) >= (int) config('compliance.payer_protection.warning_threshold_minor', 10000000)) {
+            $order->update([
+                'payment_details_available_at' => now()->addMinutes((int) config('compliance.payer_protection.cooloff_minutes', 5)),
+            ]);
+        }
+
+        if ($riskStatus === 'blocked') {
+            $order->update([
+                'status' => OrderStatus::Cancelled->value,
+                'cancelled_at' => now(),
+                'cancellation_reason' => 'Blocked by risk controls.',
+            ]);
+
+            $this->events->record($order, 'risk.blocked', 'Payment request blocked by risk controls.', 'system');
+
+            throw ValidationException::withMessages([
+                'order' => 'This request cannot be processed. Please contact support.',
+            ]);
         }
 
         $this->events->record($order, 'order.created', 'Payment request created.', 'creator', null, [
@@ -231,6 +274,7 @@ final class OrderService
             'creator_name' => $order->creator_name,
             'creator_email' => (string) $order->creatorEmail(),
             'creator_phone' => $order->creatorPhone(),
+            'creator_email_verified_at' => $order->creator_email_verified_at?->toIso8601String(),
             'customer_note' => $order->customer_note,
             'bank_code' => $order->beneficiary->bank_code,
             'bank_name' => $order->beneficiary->bank_name,

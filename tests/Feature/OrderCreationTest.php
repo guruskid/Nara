@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\Currency;
 use App\Enums\OrderStatus;
+use App\Mail\CreatorEmailOtp;
 use App\Models\Beneficiary;
 use App\Models\PaymentOrder;
 use App\Models\VirtualAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\Support\CreatesNaraOrders;
 use Tests\TestCase;
 
@@ -53,12 +55,26 @@ class OrderCreationTest extends TestCase
             'expiry_minutes' => 60,
         ])->assertRedirect(route('create.beneficiary'));
 
+        Mail::fake();
+
         $this->post(route('create.beneficiary.verify'), [
             'bank_code' => '058',
             'account_number' => '0123456789',
             'creator_name' => 'Robert Test',
             'creator_email' => 'robert@example.com',
-        ])->assertRedirect(route('create.review'));
+        ])->assertRedirect(route('create.verify-email'));
+
+        $this->post(route('create.verify-email.send'))->assertRedirect();
+
+        $code = null;
+        Mail::assertQueued(CreatorEmailOtp::class, function (CreatorEmailOtp $mail) use (&$code): bool {
+            $code = $mail->code;
+
+            return true;
+        });
+
+        $this->post(route('create.verify-email.verify'), ['code' => $code])
+            ->assertRedirect(route('create.review'));
 
         $this->get(route('create.review'))->assertOk()->assertSee('Estimated payout');
 
@@ -66,6 +82,7 @@ class OrderCreationTest extends TestCase
         $response->assertRedirect();
 
         $order = PaymentOrder::query()->firstOrFail();
+        $this->assertNotNull($order->creator_email_verified_at);
         $this->assertStringContainsString('/order/', (string) $response->headers->get('Location'));
         $this->get(route('orders.show', ['token' => basename(parse_url((string) $response->headers->get('Location'), PHP_URL_PATH))]))
             ->assertOk()

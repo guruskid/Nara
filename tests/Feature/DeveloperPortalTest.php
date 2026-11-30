@@ -65,7 +65,7 @@ class DeveloperPortalTest extends TestCase
     {
         AdminUser::create([
             'name' => 'Admin Only',
-            'email' => 'admin-only@getnara.com',
+            'email' => 'admin-only@usenara.ng',
             'password' => 'StrongPassword!1',
             'role' => AdminRole::SuperAdmin->value,
             'mfa_enabled' => true,
@@ -73,7 +73,7 @@ class DeveloperPortalTest extends TestCase
         ]);
 
         $this->post(route('login.store'), [
-            'email' => 'admin-only@getnara.com',
+            'email' => 'admin-only@usenara.ng',
             'password' => 'StrongPassword!1',
         ])->assertSessionHasErrors('email');
 
@@ -185,7 +185,7 @@ class DeveloperPortalTest extends TestCase
     {
         $this->post(route('register.store'), [
             'name' => 'Conflict',
-            'email' => 'admin@getnara.com',
+            'email' => 'admin@usenara.ng',
             'password' => 'StrongPassword!1',
             'password_confirmation' => 'StrongPassword!1',
             'terms_accepted' => '1',

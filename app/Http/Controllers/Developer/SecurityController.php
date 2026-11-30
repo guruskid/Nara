@@ -26,6 +26,17 @@ class SecurityController extends Controller
         ]);
     }
 
+    public function revokeOtherSessions(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $user->increment('session_version');
+
+        $request->session()->put('user_session_version', $user->fresh()->session_version);
+
+        return redirect()->route('developer.security')->with('success', 'All other sessions have been signed out.');
+    }
+
     public function showMfaSetup(Request $request): View|RedirectResponse
     {
         /** @var User $user */

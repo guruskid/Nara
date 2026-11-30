@@ -49,4 +49,28 @@ enum OrderStatus: string
             self::Failed => 'red',
         };
     }
+
+    /**
+     * Statuses this order status may move to. Same-status writes are always allowed.
+     *
+     * @return array<int, self>
+     */
+    public function allowedTransitions(): array
+    {
+        return match ($this) {
+            self::AwaitingPayment => [self::Paid, self::Expired, self::Cancelled, self::Failed, self::RequiresReview],
+            self::Paid => [self::Processing, self::Settled, self::RequiresReview],
+            self::Processing => [self::Settled, self::RequiresReview, self::Failed],
+            self::RequiresReview => [self::Paid, self::Processing, self::Settled, self::Cancelled, self::Failed],
+            self::Expired => [self::Paid, self::Cancelled, self::Failed, self::RequiresReview],
+            self::Cancelled => [self::Paid, self::RequiresReview],
+            self::Failed => [self::Paid, self::RequiresReview],
+            self::Settled => [self::RequiresReview],
+        };
+    }
+
+    public function canTransitionTo(self $status): bool
+    {
+        return $status === $this || in_array($status, $this->allowedTransitions(), true);
+    }
 }

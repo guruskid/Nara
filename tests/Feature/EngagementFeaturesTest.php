@@ -39,6 +39,20 @@ class EngagementFeaturesTest extends TestCase
         Mail::assertSent(PayerReceipt::class);
     }
 
+    public function test_payer_receipt_rejects_disposable_email(): void
+    {
+        $order = $this->createNaraOrder()->order;
+
+        $this->from(route('pay.show', ['token' => $order->publicToken()]))
+            ->post(route('pay.receipt.email', ['token' => $order->publicToken()]), [
+                'email' => 'payer@temp-mail.org',
+            ])
+            ->assertRedirect(route('pay.show', ['token' => $order->publicToken()]))
+            ->assertSessionHasErrors('email');
+
+        $this->assertNull($order->refresh()->payerEmail());
+    }
+
     public function test_order_can_be_duplicated_from_management_page(): void
     {
         $result = $this->createNaraOrder();

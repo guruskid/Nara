@@ -25,8 +25,27 @@
                     @else
                         <span class="badge badge-slate">Disabled</span>
                     @endif
+                    @php $providerHealth = $health[$provider['slug']] ?? null; @endphp
+                    @if($providerHealth && $providerHealth['open'])
+                        <span class="badge badge-red">Circuit open</span>
+                    @elseif($providerHealth && $providerHealth['failed'])
+                        <span class="badge badge-amber">Degraded</span>
+                    @endif
                 </div>
             </div>
+
+            @if($providerHealth && $providerHealth['failed'])
+                <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[0.68rem] text-amber-900">
+                    <p><strong>Outbound health:</strong> {{ $providerHealth['failures'] }} recent failure(s){{ $providerHealth['open_until'] ? ', paused until '.$providerHealth['open_until'] : '' }}.</p>
+                    @if($providerHealth['last_error'])
+                        <p class="mt-1 break-all font-mono text-[0.62rem]">{{ $providerHealth['last_error'] }}</p>
+                    @endif
+                    <form method="POST" action="{{ route('admin.providers.reset-health', $provider['slug']) }}" class="mt-2">
+                        @csrf
+                        <button class="btn btn-secondary btn-sm" type="submit">Clear health state</button>
+                    </form>
+                </div>
+            @endif
 
             <div class="mt-3 flex flex-wrap gap-1.5">
                 @foreach($provider['configured'] as $config)

@@ -54,6 +54,58 @@ class DeveloperApiTest extends TestCase
         $this->assertNull($order->collection_amount_minor);
     }
 
+    public function test_api_rejects_disposable_email_addresses(): void
+    {
+        $issued = app(ApiKeyService::class)->issue('Disposable email test', 'sandbox');
+
+        $this->withHeader('X-API-Key', $issued['key'])->postJson('/api/v1/payment-orders', [
+            'collection_currency' => 'NGN',
+            'amount' => '1000',
+            'creator_name' => 'Temporary API User',
+            'creator_email' => 'temp@mailinator.com',
+            'bank_code' => '058',
+            'account_number' => '8888999900',
+            'terms_accepted' => true,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors('creator_email');
+
+        $this->assertSame(0, PaymentOrder::query()->count());
+    }
+
+    public function test_api_signing_can_be_required_for_a_client(): void
+    {
+        $issued = app(ApiKeyService::class)->issue('Signing integration', 'sandbox');
+        $secret = 'test-signing-secret';
+        $issued['client']->update([
+            'signing_secret_encrypted' => $secret,
+            'require_request_signing' => true,
+        ]);
+
+        $this->withHeader('X-API-Key', $issued['key'])
+            ->getJson('/api/v1/currencies')
+            ->assertUnauthorized();
+
+        $timestamp = (string) time();
+        $nonce = 'nonce-'.bin2hex(random_bytes(8));
+        $signature = hash_hmac('sha256', implode("\n", [$timestamp, $nonce, 'GET', '/api/v1/currencies', '']), $secret);
+
+        $this->withHeaders([
+            'X-API-Key' => $issued['key'],
+            'X-NARA-Timestamp' => $timestamp,
+            'X-NARA-Nonce' => $nonce,
+            'X-NARA-Signature' => $signature,
+            'Accept' => 'application/json',
+        ])->get('/api/v1/currencies')->assertOk();
+
+        $this->withHeaders([
+            'X-API-Key' => $issued['key'],
+            'X-NARA-Timestamp' => $timestamp,
+            'X-NARA-Nonce' => $nonce,
+            'X-NARA-Signature' => $signature,
+            'Accept' => 'application/json',
+        ])->get('/api/v1/currencies')->assertUnauthorized();
+    }
+
     public function test_api_order_access_is_scoped_to_the_client(): void
     {
         $first = app(ApiKeyService::class)->issue('First', 'sandbox');
@@ -102,6 +154,17 @@ class DeveloperApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'settled')
             ->assertJsonPath('data.tracking.state', 'settled');
+    }
+
+    public function test_api_responses_include_rate_limit_headers(): void
+    {
+        $issued = app(ApiKeyService::class)->issue('Header client', 'sandbox', 120);
+
+        $this->withHeader('X-API-Key', $issued['key'])
+            ->getJson('/api/v1/currencies')
+            ->assertOk()
+            ->assertHeader('X-RateLimit-Limit', '120')
+            ->assertHeader('X-RateLimit-Remaining', '119');
     }
 
     public function test_api_lists_supported_currencies_and_banks(): void

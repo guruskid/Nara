@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Enums\OrderStatus;
 use App\Enums\PayoutStatus;
 use App\Enums\SettlementStatus;
+use App\Exceptions\RiskHoldException;
 use App\Models\Settlement;
 use App\Services\Settlements\PayoutService;
 use Illuminate\Bus\Queueable;
@@ -48,6 +49,13 @@ class InitiateBeneficiaryPayout implements ShouldQueue
 
         try {
             $payout = $payouts->initiate($settlement);
+        } catch (RiskHoldException $exception) {
+            Log::notice('Payout held by risk controls', [
+                'settlement_id' => $settlement->id,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return;
         } catch (\Throwable $exception) {
             Log::critical('Payout job failed before a payout could be confirmed', [
                 'settlement_id' => $settlement->id,

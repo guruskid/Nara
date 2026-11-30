@@ -56,6 +56,8 @@ Order pricing is snapshotted in `commission_snapshot` at creation. Later commiss
 
 `collection_currency` is the payer's currency. For now `settlement_currency` is always **NGN**. The database and services already support adding other settlement currencies later.
 
+The visitor country is resolved from Cloudflare `CF-IPCountry` or equivalent proxy headers. `config/settlement.php` controls which settlement countries are advertised as enabled. Only Nigeria is enabled today; Ghana and other countries see a notice that local settlement is not enabled yet. Do not enable a country until its payout corridor, bank data, verification and currency support are approved and tested.
+
 Open-amount orders store `is_open_amount=true` and a null requested amount. The verified collection updates the order amount and commission is calculated from what was actually received.
 
 ## Settlement pipeline
@@ -96,3 +98,17 @@ Open-amount orders store `is_open_amount=true` and a null requested amount. The 
 4. Add an adapter implementing `PaymentProviderInterface`.
 5. Add mocked integration tests for every endpoint used.
 6. Never create simulated live account numbers.
+
+## Organisations and teams
+
+Developer accounts belong to organisations. Every developer gets a personal organisation, and owners/admins can invite existing developer accounts to share API clients, orders, webhooks and settlement statements.
+
+- `organisations` — owner and display name
+- `organisation_members` — user membership and role (`owner`, `admin`, `developer`)
+- `api_clients.organisation_id` — the owning organisation
+
+Access is resolved through organisation membership, with a legacy fallback for clients that have no organisation. Only owners/admins manage keys, webhooks and members; all members can view shared resources.
+
+## Session versioning
+
+`users.session_version` and `admin_users.session_version` invalidate stale sessions when a user chooses “sign out other sessions”. The current session is updated to the new version so it stays active.

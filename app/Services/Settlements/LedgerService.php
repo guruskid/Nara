@@ -6,12 +6,13 @@ use App\Enums\Currency;
 use App\Enums\LedgerEntryType;
 use App\Models\FinancialLedger;
 use App\Models\PaymentOrder;
+use App\Models\PaymentRecovery;
 use App\Support\Money;
 
 final class LedgerService
 {
     /**
-     * @param array<string, mixed> $metadata
+     * @param  array<string, mixed>  $metadata
      */
     public function record(
         PaymentOrder $order,
@@ -23,6 +24,14 @@ final class LedgerService
         string $idempotencyKey,
         array $metadata = [],
     ): FinancialLedger {
+        if ($amount->minor <= 0) {
+            throw new \InvalidArgumentException('Ledger amount must be positive.');
+        }
+
+        if ($debitAccount === '' || $creditAccount === '' || $debitAccount === $creditAccount) {
+            throw new \InvalidArgumentException('Ledger entries require two distinct accounts.');
+        }
+
         return FinancialLedger::firstOrCreate(
             ['idempotency_key' => $idempotencyKey],
             [
@@ -126,6 +135,66 @@ final class LedgerService
     }
 
     /**
+     * Park an unmatched provider collection in a suspense account until operations resolve it.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    public function unmatchedCollection(string $provider, string $providerTransactionId, Money $amount, array $metadata = []): FinancialLedger
+    {
+        if ($amount->minor <= 0) {
+            throw new \InvalidArgumentException('Ledger amount must be positive.');
+        }
+
+        return FinancialLedger::firstOrCreate(
+            ['idempotency_key' => 'ledger:unmatched:'.$provider.':'.$providerTransactionId],
+            [
+                'transaction_reference' => 'UNMATCHED:'.$provider.':'.$providerTransactionId,
+                'payment_order_id' => null,
+                'entry_type' => LedgerEntryType::Adjustment->value,
+                'currency' => $amount->currency->value,
+                'debit_minor' => $amount->minor,
+                'credit_minor' => $amount->minor,
+                'debit_account' => 'provider_clearing:'.$provider,
+                'credit_account' => 'suspense_unmatched_collections',
+                'description' => 'Unmatched provider collection held in suspense',
+                'metadata' => $metadata,
+                'created_at' => now(),
+            ],
+        );
+    }
+
+    /**
+     * Release an unmatched collection from suspense once operations resolve it.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    public function recoveryResolved(PaymentRecovery $recovery, string $creditAccount, array $metadata = []): ?FinancialLedger
+    {
+        $amountMinor = (int) $recovery->amount_minor;
+
+        if ($amountMinor <= 0 || $recovery->currency === null) {
+            return null;
+        }
+
+        return FinancialLedger::firstOrCreate(
+            ['idempotency_key' => 'ledger:recovery:'.$recovery->id],
+            [
+                'transaction_reference' => 'RECOVERY:'.$recovery->id,
+                'payment_order_id' => $recovery->payment_order_id,
+                'entry_type' => LedgerEntryType::Adjustment->value,
+                'currency' => $recovery->currency->value,
+                'debit_minor' => $amountMinor,
+                'credit_minor' => $amountMinor,
+                'debit_account' => 'suspense_unmatched_collections',
+                'credit_account' => $creditAccount,
+                'description' => 'Recovery #'.$recovery->id.' resolved as '.$recovery->status,
+                'metadata' => $metadata,
+                'created_at' => now(),
+            ],
+        );
+    }
+
+    /**
      * @return array<string, array{debit: int, credit: int}>
      */
     public function totalsByCurrency(): array
@@ -134,9 +203,11 @@ final class LedgerService
             ->selectRaw('currency, sum(debit_minor) as debit, sum(credit_minor) as credit')
             ->groupBy('currency')
             ->get()
-            ->mapWithKeys(fn ($row): array => [
-                (string) $row->currency => ['debit' => (int) $row->debit, 'credit' => (int) $row->credit],
-            ])
+            ->mapWithKeys(function (FinancialLedger $row): array {
+                $currency = $row->currency instanceof Currency ? $row->currency->value : (string) $row->currency;
+
+                return [$currency => ['debit' => (int) $row->debit, 'credit' => (int) $row->credit]];
+            })
             ->all();
     }
 }

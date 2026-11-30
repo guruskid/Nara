@@ -41,4 +41,30 @@ enum SettlementStatus: string
             default => 'slate',
         };
     }
+
+    /**
+     * Statuses this settlement status may move to. Same-status writes are always allowed.
+     *
+     * @return array<int, self>
+     */
+    public function allowedTransitions(): array
+    {
+        return match ($this) {
+            self::Pending => [self::OnHold, self::AwaitingConversion, self::Ready, self::Cancelled, self::Failed],
+            self::OnHold => [self::Pending, self::Ready, self::AwaitingConversion, self::Cancelled, self::Failed],
+            self::AwaitingConversion => [self::Converting, self::Ready, self::OnHold, self::Cancelled, self::Failed],
+            self::Converting => [self::Ready, self::OnHold, self::Cancelled, self::Failed],
+            self::Ready => [self::PayoutQueued, self::OnHold, self::Cancelled, self::Failed],
+            self::PayoutQueued => [self::PayoutProcessing, self::Paid, self::Ready, self::OnHold, self::Cancelled, self::Failed],
+            self::PayoutProcessing => [self::Paid, self::Ready, self::OnHold, self::Failed],
+            self::Paid => [],
+            self::Failed => [self::Ready, self::OnHold, self::Cancelled],
+            self::Cancelled => [],
+        };
+    }
+
+    public function canTransitionTo(self $status): bool
+    {
+        return $status === $this || in_array($status, $this->allowedTransitions(), true);
+    }
 }

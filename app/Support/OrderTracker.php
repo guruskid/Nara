@@ -30,6 +30,7 @@ final class OrderTracker
 
         $settlement = $order->settlement;
         $payout = $settlement?->payouts?->sortByDesc('id')->first();
+        $paymentReceived = $order->hasReceivedPayment();
 
         $state = self::state($order, $hasLate, $hasMismatch, $hasReceived);
 
@@ -50,8 +51,8 @@ final class OrderTracker
             self::step(
                 'verification',
                 'Payment verified',
-                $order->paid_at && ! $order->requires_review ? 'done' : ($order->requires_review ? 'active' : 'pending'),
-                $order->requires_review ? ($order->metadata['review_reason'] ?? 'Under review') : null,
+                $order->paid_at && ! $order->requires_review ? 'done' : (($order->requires_review && $paymentReceived) ? 'active' : 'pending'),
+                $order->requires_review && $paymentReceived ? ($order->metadata['review_reason'] ?? $order->risk_reason ?? 'Under review') : null,
             ),
         ];
 
@@ -93,6 +94,10 @@ final class OrderTracker
 
         if ($order->status === OrderStatus::Cancelled) {
             return 'cancelled';
+        }
+
+        if ($order->requires_review && ($order->paid_at || $hasReceived)) {
+            return $hasLate ? 'late_payment_review' : ($hasMismatch ? 'mismatch_review' : 'review');
         }
 
         if ($order->status === OrderStatus::RequiresReview) {
@@ -147,7 +152,7 @@ final class OrderTracker
             'expired' => 'The payment window closed. If a payment was sent after expiry, NARA will record it for review rather than discard it.',
             'late_payment_review' => 'This payment arrived after the request expired. It has been recorded and is waiting for provider verification and manual reconciliation. No automatic payout has been started.',
             'mismatch_review' => 'The amount or currency did not exactly match the request. The payment is held while NARA verifies the provider transaction.',
-            'review' => 'NARA has paused automatic settlement while the provider evidence is checked.',
+            'review' => 'NARA has paused automatic settlement while the payment is reviewed.',
             'cancelled' => 'This request was cancelled before a payment was confirmed.',
             'failed' => 'This request could not be completed. Support has been notified.',
             default => 'NARA is checking the latest provider status.',

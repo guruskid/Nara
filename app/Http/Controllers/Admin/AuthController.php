@@ -244,6 +244,7 @@ class AuthController extends Controller
         auth('admin')->login($admin, false);
         $request->session()->regenerate();
         $request->session()->put('admin_mfa_verified', $admin->hasMfa());
+        $request->session()->put('admin_session_version', $admin->session_version);
 
         $admin->update([
             'last_login_at' => now(),
@@ -268,6 +269,19 @@ class AuthController extends Controller
             'settings' => route('admin.settings.index'),
             default => null,
         };
+    }
+
+    public function revokeOtherSessions(Request $request): RedirectResponse
+    {
+        /** @var AdminUser $admin */
+        $admin = $request->user('admin');
+        $admin->increment('session_version');
+
+        $request->session()->put('admin_session_version', $admin->fresh()->session_version);
+
+        $this->audit->log('admin.sessions_revoked', 'Revoked all other administrator sessions.', $admin);
+
+        return redirect()->route('admin.security')->with('success', 'All other admin sessions have been signed out.');
     }
 
     public function showSecurity(Request $request): View

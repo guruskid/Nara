@@ -10,7 +10,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @fonts
     @if(config('services.turnstile.enabled') && config('services.turnstile.site_key'))
-        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer data-cfasync="false"></script>
     @endif
 </head>
 <body class="min-h-screen bg-canvas antialiased">
@@ -55,6 +55,7 @@
                 <button type="submit" class="btn btn-primary h-11 w-full">Sign in securely</button>
             </form>
 
+            <p class="mt-4 text-center text-xs"><a href="{{ route('admin.password.request') }}" class="font-extrabold text-brand-900 underline">Forgot password?</a></p>
             <p class="mt-6 text-center text-[0.65rem] leading-relaxed text-slate-500">All sign-in attempts, MFA changes and sensitive actions are logged. Unauthorised access is prohibited.</p>
             <div class="mt-4 text-center"><a href="{{ route('home') }}" class="text-xs font-bold text-brand-900 hover:underline">← Back to NARA</a></div>
         </div>

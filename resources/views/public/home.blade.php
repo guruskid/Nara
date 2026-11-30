@@ -4,6 +4,10 @@
 @section('description', 'Create a payment request, share a temporary account and receive automatic settlement in naira. Collect in NGN, African currencies or USD with no account required.')
 
 @section('content')
+<div class="container-nara pt-6">
+    @include('partials.settlement-country')
+</div>
+
 <section class="relative overflow-hidden">
     <div class="pointer-events-none absolute inset-0 -z-10">
         <div class="absolute left-1/2 top-[-18rem] h-[34rem] w-[60rem] -translate-x-1/2 rounded-full bg-brand-100/60 blur-3xl"></div>

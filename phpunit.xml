@@ -34,6 +34,8 @@
         <env name="SESSION_DRIVER" value="array"/>
         <env name="SESSION_ENCRYPT" value="false"/>
         <env name="NARA_SANDBOX_ENABLED" value="true"/>
+        <env name="NARA_USD_COLLECTIONS_ENABLED" value="true"/>
+        <env name="NARA_AFRICAN_COLLECTIONS_ENABLED" value="true"/>
         <env name="TURNSTILE_ENABLED" value="false"/>
         <env name="NARA_PAYMENT_PROVIDER" value="sandbox"/>
         <env name="PULSE_ENABLED" value="false"/>

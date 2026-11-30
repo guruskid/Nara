@@ -8,12 +8,12 @@ use App\Models\DeveloperLiveDocument;
 use App\Models\DeveloperLiveRequest;
 use App\Models\User;
 use App\Rules\Turnstile;
+use App\Services\Admin\AdminAlertService;
+use App\Services\Risk\ScreeningService;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -40,7 +40,7 @@ class LiveAccessController extends Controller
         return view('developer.live-access', ['user' => $user]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AdminAlertService $alerts, ScreeningService $screening): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -162,14 +162,19 @@ class LiveAccessController extends Controller
             throw $exception;
         }
 
-        try {
-            Mail::raw(
-                "New NARA live access request\n\nDeveloper: {$user->name} <{$user->email}>\nBusiness: {$liveRequest->legal_name}\nCountry: {$liveRequest->country}\nUse case: {$liveRequest->use_case}\n\nReview in the NARA admin console.",
-                fn ($message) => $message->to(config('nara.brand.support_email'))->subject('[NARA] Live access request'),
-            );
-        } catch (\Throwable $exception) {
-            Log::warning('Live access request email failed', ['message' => $exception->getMessage()]);
-        }
+        $screening->screen('developer_live_request', $liveRequest->id, $liveRequest->legal_name, [
+            'developer' => $user->email,
+            'country' => $liveRequest->country,
+            'business_type' => $liveRequest->business_type,
+        ]);
+
+        $alerts->send('New live access request', [
+            'Developer: '.$user->name.' <'.$user->email.'>',
+            'Business: '.$liveRequest->legal_name,
+            'Country: '.$liveRequest->country,
+            'Use case: '.mb_substr($liveRequest->use_case, 0, 500),
+            'Review the KYB/KYC documents before approving live keys.',
+        ], ['super_admin', 'finance', 'support']);
 
         return redirect()->route('developer.dashboard')
             ->with('success', 'Live access request submitted. NARA will review your KYB/KYC information and contact you.');

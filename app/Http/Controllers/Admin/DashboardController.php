@@ -8,8 +8,15 @@ use App\Enums\PayoutStatus;
 use App\Enums\SettlementStatus;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentOrder;
+use App\Models\PaymentRecovery;
 use App\Models\Payout;
+use App\Models\ReconciliationReport;
+use App\Models\Refund;
+use App\Models\Settlement;
+use App\Models\SettlementHold;
 use App\Models\WebhookEvent;
+use App\Services\Admin\EmergencyControlService;
+use App\Services\Payments\ProviderHealthService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -32,6 +39,11 @@ class DashboardController extends Controller
             ])->count(),
             'failed_payouts' => Payout::query()->where('status', PayoutStatus::Failed->value)->count(),
             'webhook_failures' => WebhookEvent::query()->whereIn('status', ['failed', 'invalid_signature'])->count(),
+            'active_holds' => SettlementHold::query()->where('hold_status', 'active')->count(),
+            'held_settlements' => Settlement::query()->where('status', SettlementStatus::OnHold->value)->count(),
+            'unmatched_recoveries' => PaymentRecovery::query()->whereIn('status', ['unmatched', 'investigating'])->count(),
+            'refunds' => Refund::query()->count(),
+            'reconciliation_exceptions' => ReconciliationReport::query()->where('status', '!=', 'balanced')->count(),
         ];
 
         $collections = DB::table('collections')
@@ -84,9 +96,20 @@ class DashboardController extends Controller
             ->get()
             ->groupBy('day');
 
+        $providers = collect((array) config('payments.providers', []))->keys()->all();
+        $providerHealth = app(ProviderHealthService::class)->statuses($providers);
+        $emergencyControls = collect(EmergencyControlService::CONTROLS)->map(
+            fn (string $label, string $key): array => [
+                'key' => $key,
+                'label' => $label,
+                'enabled' => app(EmergencyControlService::class)->enabled($key),
+            ],
+        )->filter(fn (array $control): bool => $control['enabled'])->values();
+
         return view('admin.dashboard', compact(
             'stats', 'collections', 'commissions', 'settled', 'conversions',
-            'recentOrders', 'exceptions', 'dailyCollections', 'oldestReview', 'unknownPayouts'
+            'recentOrders', 'exceptions', 'dailyCollections', 'oldestReview', 'unknownPayouts',
+            'providerHealth', 'emergencyControls'
         ));
     }
 }

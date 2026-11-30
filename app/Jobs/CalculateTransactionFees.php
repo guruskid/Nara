@@ -29,6 +29,10 @@ class CalculateTransactionFees implements ShouldQueue
             return;
         }
 
+        if ($order->riskBlocksPayout() || $order->activeSettlementHold() !== null) {
+            return;
+        }
+
         $settlement = $settlements->prepare($order);
 
         if ($settlement->status === SettlementStatus::Paid) {

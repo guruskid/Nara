@@ -5,8 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\Currency;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentProvider;
-use App\Models\SystemSetting;
+use App\Models\SettingChangeRequest;
 use App\Services\Admin\AuditService;
+use App\Services\Admin\SettingChangeService;
 use App\Services\Payments\PaymentProviderManager;
 use App\Services\SettingService;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +20,7 @@ class SettingsController extends Controller
         private readonly SettingService $settings,
         private readonly PaymentProviderManager $providers,
         private readonly AuditService $audit,
+        private readonly SettingChangeService $settingChanges,
     ) {}
 
     public function index(): View
@@ -34,6 +36,7 @@ class SettingsController extends Controller
             'groups' => collect($definitions)->groupBy('group'),
             'values' => $values,
             'providers' => PaymentProvider::query()->orderBy('priority')->get(),
+            'pendingChanges' => SettingChangeRequest::query()->where('status', 'pending')->count(),
         ]);
     }
 
@@ -42,8 +45,13 @@ class SettingsController extends Controller
         $definitions = collect($this->definitions())->keyBy('key');
         $submitted = (array) $request->input('settings', []);
         $changes = [];
+        $requester = auth('admin')->user();
 
         foreach ($definitions as $key => $definition) {
+            if (! array_key_exists($key, $submitted)) {
+                continue;
+            }
+
             $old = $this->settings->get($key, $definition['default'] ?? null);
             $raw = $submitted[$key] ?? null;
             $value = match ($definition['type']) {
@@ -64,24 +72,44 @@ class SettingsController extends Controller
             }
 
             if ($old !== $value) {
-                SystemSetting::updateOrCreate(
-                    ['key' => $key],
-                    [
-                        'value' => $value,
-                        'type' => $definition['type'],
-                        'group' => $definition['group'],
-                        'label' => $definition['label'],
-                        'description' => $definition['description'] ?? null,
-                        'is_public' => $definition['public'] ?? false,
-                        'updated_by_admin_id' => auth('admin')->id(),
-                    ],
-                );
-                $changes[$key] = ['old' => $old, 'new' => $value];
+                $changes[$key] = [
+                    'old' => $old,
+                    'new' => $value,
+                    'type' => $definition['type'],
+                    'group' => $definition['group'],
+                    'label' => $definition['label'],
+                    'description' => $definition['description'] ?? null,
+                    'public' => $definition['public'] ?? false,
+                ];
             }
         }
 
-        if ($changes !== []) {
-            $this->audit->log('settings.updated', 'Updated system settings.', null, ['changes' => $changes]);
+        if ($changes === []) {
+            return back()->with('success', 'No settings changed.');
+        }
+
+        $sensitive = $this->settingChanges->sensitiveChanges($changes);
+        $normal = array_diff_key($changes, $sensitive);
+
+        if ($sensitive !== []) {
+            $this->settingChanges->validateFloors($sensitive);
+        }
+
+        if ($normal !== []) {
+            $this->settingChanges->apply($normal, $requester, 'admin', 'Direct settings update');
+        }
+
+        if ($sensitive !== []) {
+            $this->settingChanges->request($sensitive, $requester);
+        }
+
+        $this->audit->log('settings.updated', 'Submitted system settings update.', null, [
+            'keys' => array_keys($changes),
+            'sensitive_pending' => array_keys($sensitive),
+        ]);
+
+        if ($sensitive !== []) {
+            return back()->with('success', 'Settings saved. Sensitive KYC/risk changes are pending approval by a different administrator.');
         }
 
         return back()->with('success', 'Settings saved. Public limits and provider routing are now active.');
@@ -116,6 +144,13 @@ class SettingsController extends Controller
             ['key' => 'sms_notifications_enabled', 'label' => 'SMS notifications', 'group' => 'notifications', 'type' => 'boolean', 'default' => false],
             ['key' => 'whatsapp_notifications_enabled', 'label' => 'WhatsApp notifications', 'group' => 'notifications', 'type' => 'boolean', 'default' => false],
             ['key' => 'manual_review_threshold_minor', 'label' => 'Manual review threshold (NGN minor)', 'group' => 'risk', 'type' => 'integer', 'default' => 200000000],
+            ['key' => 'beneficiary_kyc_threshold_NGN_minor', 'label' => 'Beneficiary KYC threshold — NGN (kobo)', 'group' => 'risk', 'type' => 'integer', 'default' => 50000000],
+            ['key' => 'beneficiary_kyc_threshold_USD_minor', 'label' => 'Beneficiary KYC threshold — USD (cents)', 'group' => 'risk', 'type' => 'integer', 'default' => 50000],
+            ['key' => 'beneficiary_kyc_mandatory', 'label' => 'Require beneficiary KYC regardless of amount', 'group' => 'risk', 'type' => 'boolean', 'default' => false],
+            ['key' => 'beneficiary_kyc_token_expiry_hours', 'label' => 'KYC invitation expiry (hours)', 'group' => 'risk', 'type' => 'integer', 'default' => 72],
+            ['key' => 'beneficiary_kyc_max_attempts', 'label' => 'Maximum KYC attempts', 'group' => 'risk', 'type' => 'integer', 'default' => 5],
+            ['key' => 'beneficiary_kyc_reverification_days', 'label' => 'Beneficiary reverification interval (days)', 'group' => 'risk', 'type' => 'integer', 'default' => 365],
+            ['key' => 'settlement_auto_release_enabled', 'label' => 'Allow automatic settlement after checks', 'group' => 'risk', 'type' => 'boolean', 'default' => true],
         ];
     }
 }

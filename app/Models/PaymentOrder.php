@@ -6,6 +6,7 @@ use App\Enums\CollectionStatus;
 use App\Enums\Currency;
 use App\Enums\OrderStatus;
 use App\Enums\SettlementStatus;
+use App\Exceptions\InvalidStatusTransitionException;
 use App\Support\Money;
 use App\Support\SecureToken;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class PaymentOrder extends Model
 {
@@ -44,6 +46,8 @@ class PaymentOrder extends Model
             'exchange_rate' => 'string',
             'status' => OrderStatus::class,
             'requires_review' => 'boolean',
+            'risk_score' => 'integer',
+            'risk_hold_until' => 'datetime',
             'public_token_encrypted' => 'encrypted',
             'creator_email_encrypted' => 'encrypted',
             'creator_phone_encrypted' => 'encrypted',
@@ -51,11 +55,33 @@ class PaymentOrder extends Model
             'commission_snapshot' => 'array',
             'metadata' => 'array',
             'payment_expires_at' => 'datetime',
+            'payment_details_available_at' => 'datetime',
             'expiry_reminder_sent_at' => 'datetime',
+            'creator_email_verified_at' => 'datetime',
             'paid_at' => 'datetime',
             'settled_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $order): void {
+            if (! $order->isDirty('status')) {
+                return;
+            }
+
+            $from = OrderStatus::tryFrom((string) $order->getRawOriginal('status'));
+            $to = $order->getAttribute('status');
+
+            if (! $from instanceof OrderStatus || ! $to instanceof OrderStatus) {
+                return;
+            }
+
+            if (! $from->canTransitionTo($to)) {
+                throw InvalidStatusTransitionException::forOrder($order, $from, $to);
+            }
+        });
     }
 
     public function beneficiary(): BelongsTo
@@ -123,6 +149,59 @@ class PaymentOrder extends Model
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class);
+    }
+
+    public function reports(): HasMany
+    {
+        return $this->hasMany(PaymentReport::class);
+    }
+
+    public function legalHolds(): MorphMany
+    {
+        return $this->morphMany(LegalHold::class, 'subject');
+    }
+
+    public function riskAlerts(): HasMany
+    {
+        return $this->hasMany(RiskAlert::class);
+    }
+
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(Dispute::class);
+    }
+
+    public function settlementHolds(): HasMany
+    {
+        return $this->hasMany(SettlementHold::class);
+    }
+
+    public function activeSettlementHold(): ?SettlementHold
+    {
+        return $this->settlementHolds()->where('hold_status', 'active')->latest('id')->first();
+    }
+
+    public function riskAssessments(): HasMany
+    {
+        return $this->hasMany(RiskAssessment::class);
+    }
+
+    public function payoutDestinationAssessments(): HasMany
+    {
+        return $this->hasMany(PayoutDestinationAssessment::class)->latest('id');
+    }
+
+    public function riskBlocksPayout(): bool
+    {
+        if ($this->risk_status === 'blocked' || $this->risk_status === 'review') {
+            return true;
+        }
+
+        if ($this->risk_status === 'hold') {
+            return $this->risk_hold_until === null || $this->risk_hold_until->isFuture();
+        }
+
+        return false;
     }
 
     public function providerTransactions(): HasMany
@@ -209,6 +288,19 @@ class PaymentOrder extends Model
     public function isPaid(): bool
     {
         return in_array($this->status, [OrderStatus::Paid, OrderStatus::Processing], true) || $this->paid_at !== null;
+    }
+
+    public function hasReceivedPayment(): bool
+    {
+        if ($this->paid_at !== null) {
+            return true;
+        }
+
+        if ($this->relationLoaded('collections')) {
+            return $this->collections->isNotEmpty();
+        }
+
+        return $this->collections()->exists();
     }
 
     public function isSettled(): bool

@@ -9,6 +9,7 @@ use App\Models\PaymentProvider;
 use App\Models\SystemSetting;
 use App\Services\Admin\AuditService;
 use App\Services\Payments\PaymentProviderManager;
+use App\Services\Payments\ProviderHealthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -39,6 +40,7 @@ class ProviderController extends Controller
 
         return view('admin.providers.index', [
             'providers' => $providers,
+            'health' => app(ProviderHealthService::class)->statuses(array_keys($definitions)),
             'capabilities' => ProviderCapability::cases(),
             'active' => $this->providers->activeSlug(),
             'routing' => [
@@ -114,6 +116,19 @@ class ProviderController extends Controller
         $this->audit->log('provider.routing_changed', 'Changed '.$target.' to '.$slug.'.', null, ['target' => $target, 'provider' => $slug]);
 
         return back()->with('success', 'Provider routing updated.');
+    }
+
+    public function resetHealth(string $slug, ProviderHealthService $health): RedirectResponse
+    {
+        abort_unless(array_key_exists($slug, (array) config('payments.providers', [])), 404);
+
+        $health->recordSuccess($slug);
+
+        $this->audit->log('provider.health_reset', 'Cleared the circuit-breaker state for '.$slug.'.', null, [
+            'provider' => $slug,
+        ]);
+
+        return back()->with('success', 'Provider health state cleared. The next call will probe the provider again.');
     }
 
     /**

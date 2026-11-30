@@ -82,7 +82,7 @@
     </script>
     @stack('head')
     @if(config('services.turnstile.enabled') && config('services.turnstile.site_key'))
-        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer data-cfasync="false"></script>
     @endif
 </head>
 <body class="flex min-h-screen flex-col bg-canvas text-ink antialiased">
@@ -188,6 +188,8 @@
             </div>
         </div>
     </footer>
+
+    @include('partials.cookie-consent')
 
     @stack('scripts')
 </body>

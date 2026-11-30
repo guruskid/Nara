@@ -10,7 +10,7 @@ class AdminUserSeeder extends Seeder
 {
     public function run(): void
     {
-        $email = (string) env('NARA_ADMIN_EMAIL', 'admin@getnara.com');
+        $email = (string) env('NARA_ADMIN_EMAIL', 'admin@usenara.ng');
         $password = (string) env('NARA_ADMIN_PASSWORD', '');
 
         if ($password === '') {

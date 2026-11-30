@@ -314,7 +314,7 @@ final class FlutterwaveProvider extends AbstractProvider
 
     private function brandDomain(): string
     {
-        return (string) config('nara.brand.domain', 'getnara.com');
+        return (string) config('nara.brand.domain', 'usenara.ng');
     }
 
     /**

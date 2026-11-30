@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Enums\Currency;
+use App\Models\PaymentOrder;
 use App\Services\Orders\OrderService;
 use App\Support\OrderCreationResult;
 use App\Support\SecureToken;
@@ -16,6 +17,7 @@ trait CreatesNaraOrders
         int $expiryMinutes = 60,
         string $accountNumber = '0123456789',
         string $email = 'creator@example.com',
+        string $phone = '+2348012345678',
     ): OrderCreationResult {
         return app(OrderService::class)->create([
             'collection_currency' => $currency->value,
@@ -24,13 +26,27 @@ trait CreatesNaraOrders
             'expiry_minutes' => $expiryMinutes,
             'creator_name' => 'Test Creator',
             'creator_email' => $email,
-            'creator_phone' => '+2348012345678',
+            'creator_phone' => $phone,
             'customer_note' => 'Test order',
             'bank_code' => '058',
             'bank_name' => 'Guaranty Trust Bank',
             'account_number' => $accountNumber,
             'terms_accepted' => true,
         ]);
+    }
+
+    /**
+     * Advance an order through the legal lifecycle into a settled state.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function markOrderSettled(PaymentOrder $order, array $attributes = []): PaymentOrder
+    {
+        $order->forceFill(array_merge(['status' => 'paid', 'paid_at' => now()], $attributes))->save();
+        $order->forceFill(['status' => 'processing'])->save();
+        $order->forceFill(['status' => 'settled', 'settled_at' => now()])->save();
+
+        return $order->refresh();
     }
 
     /**

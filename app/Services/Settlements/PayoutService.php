@@ -5,12 +5,17 @@ namespace App\Services\Settlements;
 use App\Enums\OrderStatus;
 use App\Enums\PayoutStatus;
 use App\Enums\SettlementStatus;
+use App\Exceptions\RiskHoldException;
 use App\Models\PaymentOrderEvent;
 use App\Models\Payout;
 use App\Models\Settlement;
+use App\Services\Admin\EmergencyControlService;
+use App\Services\Compliance\BeneficiaryVerificationService;
 use App\Services\Payments\DTO\PayoutRequest;
 use App\Services\Payments\Exceptions\PaymentProviderException;
 use App\Services\Payments\PaymentProviderManager;
+use App\Services\Risk\PayoutDestinationIntelligenceService;
+use App\Services\Risk\TransactionLimitService;
 use App\Support\SecureToken;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -20,6 +25,9 @@ final class PayoutService
     public function __construct(
         private readonly PaymentProviderManager $providers,
         private readonly SettlementService $settlements,
+        private readonly PayoutDestinationIntelligenceService $destinationIntelligence,
+        private readonly BeneficiaryVerificationService $verification,
+        private readonly TransactionLimitService $limits,
     ) {}
 
     public function initiate(Settlement $settlement, bool $forceNew = false): Payout
@@ -30,6 +38,109 @@ final class PayoutService
 
         if (! $beneficiary->isVerified()) {
             throw new PaymentProviderException('Beneficiary bank account is not verified. Payout blocked.');
+        }
+
+        if (app(EmergencyControlService::class)->enabled('pause_payouts')) {
+            $hold = $this->verification->placeHold($order, 'Emergency: provider payouts are paused.');
+
+            PaymentOrderEvent::create([
+                'payment_order_id' => $order->id,
+                'event_type' => 'payout.emergency_paused',
+                'description' => 'Provider payouts paused by an emergency control.',
+                'actor_type' => 'system',
+                'metadata' => ['hold_id' => $hold->id],
+                'occurred_at' => now(),
+            ]);
+
+            throw new RiskHoldException('Provider payouts are paused.');
+        }
+
+        if ($order->activeSettlementHold() !== null || $order->riskBlocksPayout()) {
+            $settlement->update([
+                'status' => SettlementStatus::OnHold->value,
+                'failure_reason' => 'Payout held by risk controls: '.($order->risk_reason ?: 'manual review required'),
+            ]);
+
+            $order->update([
+                'status' => OrderStatus::RequiresReview->value,
+                'requires_review' => true,
+            ]);
+
+            PaymentOrderEvent::create([
+                'payment_order_id' => $order->id,
+                'event_type' => 'payout.held',
+                'description' => 'Payout held by risk controls.',
+                'actor_type' => 'system',
+                'metadata' => ['risk_status' => $order->risk_status],
+                'occurred_at' => now(),
+            ]);
+
+            throw new RiskHoldException('Payout is on hold pending risk review.');
+        }
+
+        $limits = $this->limits->assess($order);
+
+        if ($limits['status'] === 'hold') {
+            $reason = 'Cumulative transaction limit: '.implode(' ', $limits['reasons']);
+            $hold = $this->verification->placeHold($order, $reason);
+
+            PaymentOrderEvent::create([
+                'payment_order_id' => $order->id,
+                'event_type' => 'payout.limit_held',
+                'description' => 'Payout held by cumulative transaction limits.',
+                'actor_type' => 'system',
+                'metadata' => ['reasons' => $limits['reasons'], 'hold_id' => $hold->id],
+                'occurred_at' => now(),
+            ]);
+
+            throw new RiskHoldException('Cumulative transaction limit requires review.');
+        }
+
+        $cooloffHours = (int) config('payout_intelligence.thresholds.payout_cooloff_hours', 0);
+
+        if ($cooloffHours > 0) {
+            $collection = $order->collections()->latest('paid_at')->first();
+            $paidAt = $collection?->paid_at ?? $order->paid_at;
+
+            if ($paidAt !== null && $paidAt->gt(now()->subHours($cooloffHours))) {
+                $until = $paidAt->copy()->addHours($cooloffHours);
+                $reason = 'Payout cooling-off period until '.$until->toDayDateTimeString().'.';
+                $hold = $this->verification->placeHold($order, $reason);
+
+                PaymentOrderEvent::create([
+                    'payment_order_id' => $order->id,
+                    'event_type' => 'payout.cooloff_held',
+                    'description' => $reason,
+                    'actor_type' => 'system',
+                    'metadata' => ['hold_id' => $hold->id, 'cooloff_until' => $until->toIso8601String()],
+                    'occurred_at' => now(),
+                ]);
+
+                throw new RiskHoldException('Payout cooling-off period has not elapsed.');
+            }
+        }
+
+        $destination = $this->destinationIntelligence->assess($order, $settlement);
+
+        if ($destination['hold']) {
+            $reason = 'Payout destination review: '.implode(' ', $destination['reasons']);
+
+            $hold = $this->verification->placeHold($order, $reason);
+
+            PaymentOrderEvent::create([
+                'payment_order_id' => $order->id,
+                'event_type' => 'payout.destination_held',
+                'description' => 'Payout destination held for review.',
+                'actor_type' => 'system',
+                'metadata' => [
+                    'score' => $destination['score'],
+                    'reasons' => $destination['reasons'],
+                    'hold_id' => $hold->id,
+                ],
+                'occurred_at' => now(),
+            ]);
+
+            throw new RiskHoldException('Payout destination requires review.');
         }
 
         $provider = $this->providers->forPayout($settlement->settlement_currency);

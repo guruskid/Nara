@@ -13,6 +13,8 @@
 
     @include('partials.flashes')
 
+    @include('partials.settlement-country')
+
     <div class="mt-7 grid gap-4">
         <div class="card overflow-hidden">
             <div class="border-b border-line px-6 py-5">
@@ -105,13 +107,16 @@
             @error('terms_accepted')<p class="error">{{ $message }}</p>@enderror
             @error('order')<p class="error mt-3">{{ $message }}</p>@enderror
 
-            <div class="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div class="flex gap-4"><a href="{{ route('create.beneficiary') }}" class="text-sm font-bold text-slate-500 hover:text-brand-900">← Change bank details</a><a href="{{ route('create.amount') }}" class="text-sm font-bold text-slate-500 hover:text-brand-900">Change amount</a></div>
+            <div class="mt-5 space-y-4">
                 <x-turnstile />
-                <button type="submit" class="btn btn-primary h-12 px-8" :disabled="submitting">
-                    <span x-show="!submitting">Create payment request</span>
-                    <span x-show="submitting" x-cloak>Creating…</span>
-                </button>
+
+                <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex flex-wrap gap-4"><a href="{{ route('create.beneficiary') }}" class="text-sm font-bold text-slate-500 hover:text-brand-900">← Change bank details</a><a href="{{ route('create.amount') }}" class="text-sm font-bold text-slate-500 hover:text-brand-900">Change amount</a></div>
+                    <button type="submit" class="btn btn-primary h-12 px-8" :disabled="submitting">
+                        <span x-show="!submitting">Create payment request</span>
+                        <span x-show="submitting" x-cloak>Creating…</span>
+                    </button>
+                </div>
             </div>
         </form>
     </div>

@@ -61,6 +61,19 @@
         </div>
     </div>
 
+    <div class="card mt-4 p-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-extrabold text-brand-950">Active sessions</h2>
+                <p class="mt-1 text-xs leading-relaxed text-slate-500">Sign out every other browser or device signed into this developer account. This session stays active.</p>
+            </div>
+            <form method="POST" action="{{ route('developer.security.sessions.revoke') }}" onsubmit="return confirm('Sign out all other sessions?');">
+                @csrf
+                <button class="btn btn-secondary btn-sm" type="submit">Sign out other sessions</button>
+            </form>
+        </div>
+    </div>
+
     <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900">
         <p class="font-extrabold">Skipping is allowed, but not recommended.</p>
         <p class="mt-1">If you enable either method, NARA will ask for a code the next time you sign in. Email codes expire after 10 minutes.</p>

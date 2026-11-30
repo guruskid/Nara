@@ -8,4 +8,4 @@ Disallow: /create
 Disallow: /sandbox/
 Disallow: /api/v1/payment-orders
 Disallow: /api/v1/sandbox
-Sitemap: https://getnara.com/sitemap.xml
+Sitemap: https://usenara.ng/sitemap.xml

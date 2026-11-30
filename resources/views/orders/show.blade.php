@@ -29,7 +29,7 @@
                 @if($order->payment_provider === 'sandbox')
                     <x-badge tone="amber" label="Sandbox" />
                 @endif
-                @if($order->requires_review)
+                @if($order->requires_review && $order->hasReceivedPayment())
                     <x-badge tone="red" label="Needs review" />
                 @endif
             </div>
@@ -50,10 +50,10 @@
         </div>
     </div>
 
-    @if($order->requires_review)
+    @if($order->requires_review && $order->hasReceivedPayment())
         <div class="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             <p class="font-extrabold">This payment needs review.</p>
-            <p class="mt-1 leading-relaxed">{{ $order->metadata['review_reason'] ?? 'A provider event did not match this request. Our team has been alerted and will verify the transaction before settling.' }}</p>
+            <p class="mt-1 leading-relaxed">{{ $order->metadata['review_reason'] ?? $order->risk_reason ?? 'A provider event did not match this request. Our team has been alerted and will verify the transaction before settling.' }}</p>
         </div>
     @endif
 

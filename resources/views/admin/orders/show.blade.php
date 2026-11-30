@@ -8,6 +8,10 @@
     $tracking = \App\Support\OrderTracker::for($order);
     $payout = $order->settlement?->payouts->sortByDesc('id')->first();
     $lookup = session('provider_lookup');
+    $latestKyc = $order->beneficiary?->kycRecords->sortByDesc('id')->first();
+    $canViewSensitive = (bool) $user?->canViewSensitiveData();
+    $canReviewKyc = (bool) $user?->canReviewKyc();
+    $activeHold = $order->activeSettlementHold();
 @endphp
 
 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -206,11 +210,81 @@
                 </div>
             @endif
 
-            <form method="POST" action="{{ route('admin.orders.verify', $order) }}" class="mt-3">
-                @csrf
-                <button class="btn btn-secondary w-full" type="submit">Query provider status</button>
-            </form>
+            @if(in_array($user?->role->value, ['super_admin', 'finance', 'compliance', 'support'], true))
+                <form method="POST" action="{{ route('admin.orders.verify', $order) }}" class="mt-3">
+                    @csrf
+                    <button class="btn btn-secondary w-full" type="submit">Query provider status</button>
+                </form>
+            @endif
         </div>
+
+        <div class="card p-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-extrabold text-brand-950">Beneficiary KYC</h2>
+                    <p class="mt-1 text-[0.68rem] text-slate-500">Identity review status for the account that will receive settlement.</p>
+                </div>
+                <span class="badge {{ $order->beneficiary?->kyc_status === 'verified' ? 'badge-green' : ($order->beneficiary?->kyc_status === 'rejected' ? 'badge-red' : 'badge-amber') }}">KYC: {{ ucfirst((string) ($order->beneficiary?->kyc_status ?? 'unknown')) }}</span>
+            </div>
+
+            <dl class="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+                <div><dt class="text-slate-500">Beneficiary</dt><dd class="mt-0.5 font-bold text-brand-950">{{ $order->beneficiary?->full_name ?: $order->beneficiary?->account_name }}</dd></div>
+                <div><dt class="text-slate-500">Risk</dt><dd class="mt-0.5 font-bold text-brand-950">{{ ucfirst((string) ($order->beneficiary?->risk_level ?? 'unknown')) }} ({{ $order->beneficiary?->risk_score ?? 0 }})</dd></div>
+                @if($latestKyc && $canReviewKyc)
+                    <div><dt class="text-slate-500">KYC submitted</dt><dd class="mt-0.5 font-bold text-brand-950">{{ $latestKyc->submitted_at?->format('j M Y, g:ia') ?? '—' }}</dd></div>
+                    <div><dt class="text-slate-500">Review status</dt><dd class="mt-0.5 font-bold text-brand-950">{{ ucfirst((string) $latestKyc->verification_status) }}</dd></div>
+                    <div><dt class="text-slate-500">Date of birth</dt><dd class="mt-0.5 font-bold text-brand-950">{{ $latestKyc->dateOfBirth() ?? '—' }}</dd></div>
+                    <div><dt class="text-slate-500">Phone</dt><dd class="mt-0.5 font-bold text-brand-950">{{ $latestKyc->phone() ?? '—' }}</dd></div>
+                    <div class="sm:col-span-2"><dt class="text-slate-500">Address</dt><dd class="mt-0.5 font-bold text-brand-950">{{ $latestKyc->address() ?? '—' }}</dd></div>
+                    <div><dt class="text-slate-500">ID type</dt><dd class="mt-0.5 font-bold text-brand-950">{{ strtoupper((string) $latestKyc->id_type) ?: '—' }}</dd></div>
+                    <div><dt class="text-slate-500">ID number</dt><dd class="mt-0.5 font-bold text-brand-950">{{ $canViewSensitive ? ($latestKyc->idNumber() ?? '—') : ($latestKyc->idNumber() ? '••••'.substr((string) $latestKyc->idNumber(), -4) : '—') }}</dd></div>
+                @elseif($latestKyc)
+                    <div class="sm:col-span-2"><dt class="text-slate-500">Submission</dt><dd class="mt-0.5 font-bold text-slate-600">Status: {{ ucfirst((string) $latestKyc->verification_status) }}. Detailed KYC review is restricted to compliance and finance.</dd></div>
+                @else
+                    <div class="sm:col-span-2"><dt class="text-slate-500">Submission</dt><dd class="mt-0.5 font-bold text-amber-800">No KYC submission yet.</dd></div>
+                @endif
+            </dl>
+
+            <div class="mt-3 flex flex-wrap gap-2">
+                <a href="{{ route('admin.beneficiaries.show', $order->beneficiary) }}" class="btn btn-secondary btn-sm">Open KYC review</a>
+                @if($latestKyc?->document_path && $canViewSensitive)
+                    <a href="{{ route('admin.beneficiaries.kyc-document', [$order->beneficiary, $latestKyc]) }}" class="btn btn-secondary btn-sm">View ID document</a>
+                @endif
+                @if(! $latestKyc && in_array($user?->role->value, ['super_admin', 'finance', 'compliance', 'support'], true))
+                    <form method="POST" action="{{ route('admin.beneficiaries.request-verification', $order->beneficiary) }}">
+                        @csrf
+                        <button class="btn btn-secondary btn-sm" type="submit">Send verification link</button>
+                    </form>
+                @endif
+            </div>
+        </div>
+
+        @if($activeHold)
+            <div class="card p-5">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-sm font-extrabold text-brand-950">Settlement hold</h2>
+                        <p class="mt-1 text-[0.68rem] text-slate-500">This payment will not settle until the hold is released.</p>
+                    </div>
+                    <span class="badge badge-amber">{{ $activeHold->hold_status }}</span>
+                </div>
+                <dl class="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+                    <div class="sm:col-span-2"><dt class="text-slate-500">Reason</dt><dd class="mt-0.5 font-bold text-amber-800">{{ $activeHold->hold_reason }}</dd></div>
+                    <div><dt class="text-slate-500">Amount held</dt><dd class="mt-0.5 font-bold text-brand-950">{{ \App\Support\Money::fromMinor($activeHold->amount_minor, $activeHold->currency)->format() }}</dd></div>
+                    <div><dt class="text-slate-500">Created</dt><dd class="mt-0.5 font-bold text-brand-950">{{ $activeHold->created_at?->format('j M Y, g:ia') ?? '—' }}</dd></div>
+                </dl>
+
+                @if($user?->canManageMoney())
+                    <form method="POST" action="{{ route('admin.settlement-holds.release', $activeHold) }}" class="mt-3 flex flex-wrap gap-2">
+                        @csrf
+                        <input class="input h-9 flex-1 text-xs" name="reason" placeholder="Release reason (reviewed, verified, evidence checked)" required maxlength="1000">
+                        <button class="btn btn-primary btn-sm" type="submit">Release hold and settle</button>
+                    </form>
+                @else
+                    <p class="mt-3 text-[0.68rem] text-red-700">Your role cannot release settlement holds.</p>
+                @endif
+            </div>
+        @endif
 
         @if($order->requires_review || $order->paid_at === null)
             <div class="card p-5">

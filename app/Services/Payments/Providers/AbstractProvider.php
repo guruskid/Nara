@@ -10,6 +10,7 @@ use App\Services\Payments\DTO\ProviderCapabilities;
 use App\Services\Payments\Exceptions\PaymentProviderException;
 use App\Services\Payments\Exceptions\ProviderTimeoutException;
 use App\Services\Payments\Exceptions\UnsupportedCapabilityException;
+use App\Services\Payments\ProviderHealthService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -110,6 +111,9 @@ abstract class AbstractProvider implements PaymentProviderInterface
      */
     private function send(string $method, string $path, array $data = []): array
     {
+        $health = app(ProviderHealthService::class);
+        $health->assertAvailable($this->slug());
+
         try {
             /** @var PendingRequest $request */
             $request = Http::baseUrl($this->baseUrl())
@@ -138,10 +142,18 @@ abstract class AbstractProvider implements PaymentProviderInterface
             /** @var Response $response */
             $response = $request->{$method}($path, $data);
         } catch (ConnectionException $exception) {
+            $health->recordFailure($this->slug(), 'Connection failure or timeout: '.$exception->getMessage());
+
             throw new ProviderTimeoutException($this->name(), $exception->getMessage());
         }
 
         if ($response->failed()) {
+            if ($response->serverError()) {
+                $health->recordFailure($this->slug(), 'HTTP '.$response->status().' from '.$path);
+            } else {
+                $health->recordSuccess($this->slug());
+            }
+
             Log::warning('Payment provider request failed', [
                 'provider' => $this->slug(),
                 'method' => $method,
@@ -160,8 +172,12 @@ abstract class AbstractProvider implements PaymentProviderInterface
         $json = $response->json();
 
         if (! is_array($json)) {
+            $health->recordFailure($this->slug(), 'Non-JSON provider response from '.$path);
+
             throw new PaymentProviderException('Provider returned a non-JSON response.', ['provider' => $this->slug()]);
         }
+
+        $health->recordSuccess($this->slug());
 
         return $json;
     }

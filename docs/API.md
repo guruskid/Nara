@@ -26,7 +26,24 @@ or:
 Authorization: Bearer nara_sandbox_...
 ```
 
-Keys are shown once and stored only as SHA-256 hashes. Revoke a key immediately in Admin → API clients. Each key is scoped to its own orders and has its own per-minute rate limit (HTTP 429 when exceeded).
+Keys are shown once and stored only as SHA-256 hashes. Revoke a key immediately in Admin → API clients. Each key is scoped to its own orders and has its own per-minute rate limit.
+
+Keys can be restricted in Admin → API clients:
+
+- **Scopes** — `read`, `orders.write`, `sandbox.write`, `refunds.write`. A key without the required scope returns `403` with `required_scope`.
+- **Allowed IPs** — exact IPv4/IPv6 addresses or CIDR ranges. Empty allows any IP.
+- **Expiry** — expired keys return `401`.
+- **Active** — revoked or inactive keys return `401`.
+
+Every response includes:
+
+```http
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 42
+X-RateLimit-Reset: 1780000000
+```
+
+A `429` response also includes `Retry-After` and a JSON `retry_after` value in seconds.
 
 ### `GET /api/v1/currencies`
 
@@ -67,18 +84,63 @@ Response `201` includes:
 - public `payment_url`
 - one-time `management_url` (contains the private management token; store it securely)
 - expiry, paid and settled timestamps
+- `beneficiary_verification_status`, `verification_required` and `settlement_status`
 
 The management URL is not stored in raw form and cannot be recovered. Keep it in the integrating system.
 
+#### Idempotency
+
+Send an `Idempotency-Key` header (1–100 chars: letters, numbers, `.`, `_`, `:`, `-`) to make retries safe:
+
+```http
+Idempotency-Key: order-1042-create
+```
+
+- The first request creates the order and stores the encrypted response for replay.
+- Repeating the same key and body returns the same order with `Idempotent-Replay: true`.
+- Reusing the key with a different body returns `409`.
+- Keys are scoped to the API client and pruned after 48 hours.
+
 Validation errors return `422` with an `errors` object. Provider failures return `502` and never fake a successful order.
+
+Beneficiary KYC and settlement holds apply equally to public-site and API-created orders. See [BENEFICIARY_VERIFICATION.md](BENEFICIARY_VERIFICATION.md).
 
 ### `GET /api/v1/payment-orders`
 
-Returns the latest 50 orders created by the authenticated API client.
+Returns paginated orders created by the authenticated API client.
+
+Query parameters:
+
+| Parameter | Notes |
+|---|---|
+| `page` | Page number, default `1` |
+| `per_page` | `1`–`100`, default `25` |
+| `status` | One order status, e.g. `awaiting_payment`, `paid`, `settled` |
+| `reference` | Prefix match on the NARA reference |
+| `from` / `to` | `Y-m-d` created-at range |
+
+Response includes `data`, `meta` (`current_page`, `per_page`, `total`, `last_page`, `has_more`) and `links` (`next`, `previous`).
 
 ### `GET /api/v1/payment-orders/{reference}`
 
 Returns status/tracking and virtual account information for an order owned by the client. Orders created by another API client return `404`.
+
+### `POST /api/v1/payment-orders/{reference}/refunds`
+
+Requests a refund for a confirmed collection. Requires the `refunds.write` scope.
+
+```json
+{
+  "amount": "250.00",
+  "reason": "Customer requested a partial refund"
+}
+```
+
+- `amount` is optional; when omitted the full collected amount is requested.
+- Creates a `requested` refund for admin review and processing.
+- The provider must support refunds, otherwise `422` is returned.
+- `Idempotency-Key` is supported; repeating it returns the existing refund.
+- Admins receive an operational alert and process the refund through the order console.
 
 ### `POST /api/v1/sandbox/payment-orders/{reference}/pay`
 
@@ -104,8 +166,57 @@ Admin → API clients:
 - revoke keys immediately
 - audit every creation/revocation
 
+API clients belong to an organisation. Owners and admins can invite existing developer accounts in **Developer → Team**; all members see the organisation's clients, orders, webhooks and statements, while only owners/admins can manage keys and webhooks.
+
 For local development, set `NARA_DEV_API_KEY` in `.env`; the seeder ensures a matching sandbox client.
 
+
+
+
+## Developer webhooks
+
+Configure endpoints in **Developer → Webhooks**. Each endpoint belongs to one API client and has its own signing secret.
+
+Events:
+
+- `order.created`
+- `order.paid`
+- `order.requires_review`
+- `order.processing`
+- `order.settled`
+- `order.failed`
+- `order.expired`
+
+Each delivery is a JSON POST with:
+
+```http
+X-NARA-Event: order.paid
+X-NARA-Delivery: evt_...
+X-NARA-Timestamp: 1780000000
+X-NARA-Signature: sha256=<hex>
+```
+
+Verify with:
+
+```text
+hash_hmac('sha256', timestamp . '.' . rawBody, endpointSecret)
+```
+
+Compare in constant time, reject stale timestamps and never trust the body without a valid signature.
+
+Delivery behaviour:
+
+- Non-2xx responses and connection failures retry with backoff (1m, 5m, 15m, 30m, 60m).
+- Up to six attempts are made.
+- Every attempt is recorded with response code, body excerpt and error.
+- Developers can replay a delivery from the portal.
+- Endpoints must be public HTTPS URLs; private, loopback and link-local addresses are rejected.
+
+Queue workers must be running on the `webhooks` queue:
+
+```bash
+php artisan queue:work --queue=default,notifications,webhooks
+```
 
 ## Public status API
 
@@ -144,8 +255,17 @@ Rate-limited. The result is an estimate; settlement uses an executable quote at 
 
 ### `GET /api/v1/health`
 
+No API key required. Returns `200` when the database, cache and storage checks pass, otherwise `503`.
+
 ```json
-{"status":"ok","service":"nara","time":"2026-11-26T11:00:00+00:00"}
+{
+  "status": "ok",
+  "service": "nara",
+  "api_version": "v1",
+  "time": "2026-11-26T11:00:00+00:00",
+  "checks": {"database": true, "cache": true, "storage": true},
+  "queue": {"failed_jobs": 0}
+}
 ```
 
 ## Provider webhooks
@@ -196,3 +316,39 @@ These require an authenticated admin session with MFA and a role. They are not a
 NARA expects providers to send their standard event shapes. Adapters defensively map documented fields and never trust client redirects/screenshots. Unknown event types are stored and marked ignored for review.
 
 If a provider changes field names, add a mocked test and adjust the adapter; do not weaken signature checking.
+
+## Signed API requests
+
+Live or high-value API clients can require HMAC request signing. Enable it from **Admin → API clients → Edit → Require signed requests** and copy the signing secret shown once.
+
+Required headers:
+
+```http
+X-API-Key: nara_live_...
+X-NARA-Timestamp: 1795978362
+X-NARA-Nonce: request-nonce
+X-NARA-Signature: <hex HMAC-SHA256>
+```
+
+Canonical string:
+
+```text
+timestamp
+nonce
+METHOD
+/path?query
+raw request body
+```
+
+Signature:
+
+```text
+hex(hmac_sha256(secret, canonical_string))
+```
+
+Rules:
+
+- timestamp must be within 300 seconds
+- nonce must be 8–100 characters and is single-use for 10 minutes
+- replayed nonce is rejected
+- missing or invalid signature returns `401`

@@ -3,9 +3,9 @@
 return [
     'brand' => [
         'name' => 'NARA',
-        'domain' => env('NARA_DOMAIN', 'getnara.com'),
+        'domain' => env('NARA_DOMAIN', 'usenara.ng'),
         'tagline' => 'Request. Receive. Done.',
-        'support_email' => env('NARA_SUPPORT_EMAIL', 'support@getnara.com'),
+        'support_email' => env('NARA_SUPPORT_EMAIL', 'support@usenara.ng'),
         'support_phone' => env('NARA_SUPPORT_PHONE', ''),
         'company' => env('NARA_COMPANY_NAME', 'NARA'),
         'address' => env('NARA_COMPANY_ADDRESS', 'Lagos, Nigeria'),
@@ -94,10 +94,18 @@ return [
             'bank_lookup' => env('NARA_RATE_LIMIT_BANK_LOOKUP', '15,1'),
         ],
         'mask_beneficiary_accounts' => true,
+        'admin_ip_allowlist' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('NARA_ADMIN_IP_ALLOWLIST', ''))
+        ))),
     ],
 
     'notifications' => [
         'email_enabled' => env('NARA_EMAIL_NOTIFICATIONS', true),
+        'admin_alert_emails' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('NARA_ADMIN_ALERT_EMAIL', env('NARA_SUPPORT_EMAIL', 'support@usenara.ng')))
+        ))),
         'sms_enabled' => env('NARA_SMS_NOTIFICATIONS', false),
         'whatsapp_enabled' => env('NARA_WHATSAPP_NOTIFICATIONS', false),
         'sms_endpoint' => env('NARA_SMS_ENDPOINT'),

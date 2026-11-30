@@ -27,13 +27,34 @@ class AuthenticateApiClient
             return response()->json(['message' => 'Invalid or inactive API key.'], 401);
         }
 
+        if ($client->isExpired()) {
+            return response()->json(['message' => 'This API key has expired.'], 401);
+        }
+
+        if (! $client->isIpAllowed($request->ip())) {
+            return response()->json(['message' => 'This API key is not allowed from your IP address.'], 403);
+        }
+
+        $maxAttempts = max(1, (int) $client->rate_limit_per_minute);
         $limiterKey = 'api-client:'.$client->id.':'.($request->ip() ?? 'unknown');
 
-        if (! RateLimiter::attempt($limiterKey, max(1, $client->rate_limit_per_minute), fn (): bool => true, 60)) {
+        $allowed = RateLimiter::attempt($limiterKey, $maxAttempts, fn (): bool => true, 60);
+
+        $remaining = RateLimiter::remaining($limiterKey, $maxAttempts);
+        $resetIn = max(1, RateLimiter::availableIn($limiterKey));
+
+        $limitHeaders = [
+            'X-RateLimit-Limit' => (string) $maxAttempts,
+            'X-RateLimit-Remaining' => (string) max(0, $remaining),
+            'X-RateLimit-Reset' => (string) now()->addSeconds($resetIn)->timestamp,
+        ];
+
+        if (! $allowed) {
             return response()->json([
                 'message' => 'API rate limit exceeded.',
-                'limit_per_minute' => $client->rate_limit_per_minute,
-            ], 429)->header('Retry-After', '60');
+                'limit_per_minute' => $maxAttempts,
+                'retry_after' => $resetIn,
+            ], 429)->withHeaders($limitHeaders + ['Retry-After' => (string) $resetIn]);
         }
 
         $client->forceFill([
@@ -55,6 +76,10 @@ class AuthenticateApiClient
             'ip_address' => $request->ip(),
             'created_at' => now(),
         ]);
+
+        foreach ($limitHeaders as $name => $value) {
+            $response->headers->set($name, $value);
+        }
 
         return $response;
     }

@@ -10,10 +10,12 @@ use App\Models\AdminUser;
 use App\Models\Collection;
 use App\Models\CollectionAttempt;
 use App\Models\PaymentOrder;
+use App\Models\PaymentRecovery;
 use App\Models\ProviderTransaction;
 use App\Models\WebhookEvent;
 use App\Services\Orders\OrderEventRecorder;
 use App\Services\Payments\DTO\ProviderWebhookEvent;
+use App\Services\Risk\FraudRiskService;
 use App\Services\Settlements\LedgerService as SettlementLedgerService;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -26,6 +28,7 @@ final class CollectionService
     public function __construct(
         private readonly OrderEventRecorder $events,
         private readonly SettlementLedgerService $ledger,
+        private readonly FraudRiskService $risk,
     ) {}
 
     public function handleWebhook(ProviderWebhookEvent $event, WebhookEvent $webhook): string
@@ -37,23 +40,53 @@ final class CollectionService
         $order = $this->findOrder($event);
 
         if ($order === null) {
-            CollectionAttempt::create([
-                'payment_order_id' => null,
-                'provider' => $webhook->provider,
-                'provider_reference' => $event->orderReference,
-                'amount_minor' => $event->amountMinor,
-                'currency' => $event->currency?->value,
-                'status' => 'unmatched',
-                'failure_reason' => 'No NARA order matched this provider collection reference.',
-                'payload' => $event->raw,
-            ]);
+            return DB::transaction(function () use ($event, $webhook): string {
+                CollectionAttempt::create([
+                    'payment_order_id' => null,
+                    'provider' => $webhook->provider,
+                    'provider_reference' => $event->orderReference,
+                    'amount_minor' => $event->amountMinor,
+                    'currency' => $event->currency?->value,
+                    'status' => 'unmatched',
+                    'failure_reason' => 'No NARA order matched this provider collection reference.',
+                    'payload' => $event->raw,
+                ]);
 
-            Log::warning('Unmatched provider collection', [
-                'provider' => $webhook->provider,
-                'reference' => $event->orderReference,
-            ]);
+                $providerTransactionId = (string) ($event->providerTransactionId ?? $event->orderReference);
 
-            return CollectionOutcome::UNMATCHED;
+                PaymentRecovery::query()->firstOrCreate(
+                    [
+                        'provider' => $webhook->provider,
+                        'provider_transaction_id' => $providerTransactionId,
+                    ],
+                    [
+                        'provider_reference' => $event->providerReference,
+                        'order_reference' => $event->orderReference,
+                        'amount_minor' => (int) ($event->amountMinor ?? 0),
+                        'currency' => $event->currency?->value,
+                        'receiving_account' => (string) ($event->raw['account_number'] ?? $event->raw['accountNumber'] ?? $event->raw['destination_account'] ?? '') ?: null,
+                        'status' => 'unmatched',
+                        'reason' => 'No NARA order matched this provider collection reference.',
+                        'payload' => $event->raw,
+                    ],
+                );
+
+                if ($event->amountMinor !== null && $event->amountMinor > 0 && $event->currency !== null) {
+                    $this->ledger->unmatchedCollection(
+                        $webhook->provider,
+                        $providerTransactionId,
+                        Money::fromMinor((int) $event->amountMinor, $event->currency),
+                        ['provider_reference' => $event->providerReference, 'order_reference' => $event->orderReference],
+                    );
+                }
+
+                Log::warning('Unmatched provider collection', [
+                    'provider' => $webhook->provider,
+                    'reference' => $event->orderReference,
+                ]);
+
+                return CollectionOutcome::UNMATCHED;
+            });
         }
 
         return DB::transaction(function () use ($order, $event, $webhook): string {
@@ -348,7 +381,10 @@ final class CollectionService
             ],
         );
 
-        event(new PaymentReceived($order->refresh(), $collection));
+        $riskOrder = $order->refresh();
+        $this->risk->assessCollection($riskOrder);
+
+        event(new PaymentReceived($riskOrder->refresh(), $collection));
     }
 
     private function findOrder(ProviderWebhookEvent $event): ?PaymentOrder

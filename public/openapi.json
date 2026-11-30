@@ -2,132 +2,935 @@
   "openapi": "3.0.3",
   "info": {
     "title": "NARA Developer API",
-    "version": "1.0.0",
-    "description": "Accountless payment collection, status tracking and sandbox simulation.",
-    "contact": { "email": "support@getnara.com" }
+    "version": "1.2.0",
+    "description": "Accountless payment collection, status tracking, idempotent order creation, refund requests, sandbox simulation and signed outbound webhooks.",
+    "contact": {
+      "email": "support@usenara.ng"
+    }
   },
-  "servers": [{ "url": "https://getnara.com/api/v1" }],
-  "security": [{ "ApiKeyAuth": [] }],
+  "servers": [
+    {
+      "url": "https://usenara.ng/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "ApiKeyAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Meta",
+      "description": "Supported currencies, banks and health"
+    },
+    {
+      "name": "Payment orders",
+      "description": "Create and track payment requests"
+    },
+    {
+      "name": "Sandbox",
+      "description": "Local/testing payment simulation"
+    }
+  ],
   "components": {
     "securitySchemes": {
-      "ApiKeyAuth": { "type": "apiKey", "in": "header", "name": "X-API-Key" }
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Use X-API-Key or Authorization: Bearer <key>. Keys are scoped and can be restricted by IP and expiry."
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "description": "Replays the stored response for the same key and request body. A different body returns 409."
+      },
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      },
+      "PerPage": {
+        "name": "per_page",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 25
+        }
+      },
+      "Status": {
+        "name": "status",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "awaiting_payment",
+            "paid",
+            "processing",
+            "settled",
+            "expired",
+            "cancelled",
+            "requires_review",
+            "failed"
+          ]
+        }
+      },
+      "Reference": {
+        "name": "reference",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        },
+        "description": "Prefix match on the NARA reference"
+      },
+      "From": {
+        "name": "from",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "To": {
+        "name": "to",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "ReferencePath": {
+        "name": "reference",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "NARA-ABC123XYZ"
+      }
     },
     "schemas": {
-      "Money": { "type": "string", "example": "1000.00" },
+      "Money": {
+        "type": "string",
+        "example": "1000.00"
+      },
       "VirtualAccount": {
         "type": "object",
         "properties": {
-          "bank_name": { "type": "string" },
-          "bank_code": { "type": "string", "nullable": true },
-          "account_number": { "type": "string" },
-          "account_name": { "type": "string" },
-          "expires_at": { "type": "string", "format": "date-time", "nullable": true },
-          "instructions": { "type": "array", "items": { "type": "string" } }
+          "bank_name": {
+            "type": "string"
+          },
+          "bank_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "account_number": {
+            "type": "string"
+          },
+          "account_name": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "instructions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       },
       "PaymentOrder": {
         "type": "object",
         "properties": {
-          "reference": { "type": "string", "example": "NARA-ABC123XYZ" },
-          "status": { "type": "string", "example": "awaiting_payment" },
-          "status_label": { "type": "string" },
-          "collection_currency": { "type": "string", "example": "NGN" },
-          "settlement_currency": { "type": "string", "example": "NGN" },
-          "is_open_amount": { "type": "boolean" },
-          "requested_amount": { "$ref": "#/components/schemas/Money" },
-          "collected_amount": { "$ref": "#/components/schemas/Money" },
-          "commission": { "$ref": "#/components/schemas/Money" },
-          "payout_estimate": { "$ref": "#/components/schemas/Money" },
-          "exchange_rate": { "type": "string", "nullable": true },
-          "virtual_account": { "$ref": "#/components/schemas/VirtualAccount" },
-          "payment_url": { "type": "string", "format": "uri" },
-          "management_url": { "type": "string", "format": "uri", "nullable": true },
-          "expires_at": { "type": "string", "format": "date-time" },
-          "paid_at": { "type": "string", "format": "date-time", "nullable": true },
-          "settled_at": { "type": "string", "format": "date-time", "nullable": true },
-          "requires_review": { "type": "boolean" },
-          "tracking": { "type": "object" }
+          "reference": {
+            "type": "string",
+            "example": "NARA-ABC123XYZ"
+          },
+          "status": {
+            "type": "string",
+            "example": "awaiting_payment"
+          },
+          "status_label": {
+            "type": "string"
+          },
+          "tracking": {
+            "type": "object"
+          },
+          "collection_currency": {
+            "type": "string",
+            "example": "NGN"
+          },
+          "settlement_currency": {
+            "type": "string",
+            "example": "NGN"
+          },
+          "is_open_amount": {
+            "type": "boolean"
+          },
+          "requested_amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "collected_amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "payout_estimate": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "exchange_rate": {
+            "type": "string",
+            "nullable": true
+          },
+          "virtual_account": {
+            "$ref": "#/components/schemas/VirtualAccount"
+          },
+          "beneficiary": {
+            "type": "object"
+          },
+          "payment_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "management_url": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "description": "Only returned when the order is created"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "settled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "requires_review": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "current_page": {
+            "type": "integer"
+          },
+          "per_page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "last_page": {
+            "type": "integer"
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PaginationLinks": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "string",
+            "nullable": true
+          },
+          "previous": {
+            "type": "string",
+            "nullable": true
+          }
         }
       },
       "Error": {
         "type": "object",
         "properties": {
-          "message": { "type": "string" },
-          "errors": { "type": "object" }
+          "message": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object"
+          },
+          "required_scope": {
+            "type": "string"
+          }
         }
+      },
+      "Refund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "example": "requested"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "currency": {
+            "type": "string",
+            "example": "NGN"
+          },
+          "provider_reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing, invalid, expired or inactive API key",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Key lacks the required scope, IP is not allowed or environment mismatch",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Order not found for this API client",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Validation": {
+        "description": "Validation error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Rate limit exceeded",
+        "headers": {
+          "X-RateLimit-Limit": {
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Remaining": {
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Reset": {
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "headers": {
+      "RateLimitLimit": {
+        "schema": {
+          "type": "integer"
+        },
+        "description": "Requests allowed per minute"
+      },
+      "RateLimitRemaining": {
+        "schema": {
+          "type": "integer"
+        },
+        "description": "Requests remaining in the current window"
+      },
+      "RateLimitReset": {
+        "schema": {
+          "type": "integer"
+        },
+        "description": "Unix timestamp when the window resets"
       }
     }
   },
   "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Meta"
+        ],
+        "summary": "Service health check",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "checks": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Degraded"
+          }
+        }
+      }
+    },
     "/currencies": {
       "get": {
+        "tags": [
+          "Meta"
+        ],
         "summary": "List supported collection currencies",
-        "responses": { "200": { "description": "Supported currencies" }, "401": { "description": "Invalid API key" } }
+        "x-required-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Supported currencies",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
       }
     },
     "/banks": {
       "get": {
+        "tags": [
+          "Meta"
+        ],
         "summary": "List active Nigerian settlement banks",
-        "responses": { "200": { "description": "Banks" }, "401": { "description": "Invalid API key" } }
+        "x-required-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Banks"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
       }
     },
     "/payment-orders": {
       "get": {
+        "tags": [
+          "Payment orders"
+        ],
         "summary": "List orders created by this API client",
-        "responses": { "200": { "description": "Orders" } }
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          },
+          {
+            "$ref": "#/components/parameters/Status"
+          },
+          {
+            "$ref": "#/components/parameters/Reference"
+          },
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/To"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PaymentOrder"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PaginationMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/PaginationLinks"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
       },
       "post": {
+        "tags": [
+          "Payment orders"
+        ],
         "summary": "Create an accountless payment order",
+        "x-required-scope": "orders.write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["collection_currency", "creator_name", "creator_email", "bank_code", "account_number", "terms_accepted"],
+                "required": [
+                  "collection_currency",
+                  "creator_name",
+                  "creator_email",
+                  "bank_code",
+                  "account_number",
+                  "terms_accepted"
+                ],
                 "properties": {
-                  "collection_currency": { "type": "string", "example": "NGN" },
-                  "settlement_currency": { "type": "string", "example": "NGN" },
-                  "amount": { "type": "string", "nullable": true, "example": "1000.00" },
-                  "expiry_minutes": { "type": "integer", "minimum": 5, "maximum": 10080 },
-                  "creator_name": { "type": "string" },
-                  "creator_email": { "type": "string", "format": "email" },
-                  "creator_phone": { "type": "string", "nullable": true },
-                  "customer_note": { "type": "string", "nullable": true },
-                  "bank_code": { "type": "string", "example": "058" },
-                  "account_number": { "type": "string", "example": "0123456789" },
-                  "terms_accepted": { "type": "boolean", "example": true }
+                  "collection_currency": {
+                    "type": "string",
+                    "example": "NGN"
+                  },
+                  "settlement_currency": {
+                    "type": "string",
+                    "example": "NGN"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "1000.00",
+                    "description": "Omit or null for an open amount"
+                  },
+                  "expiry_minutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 10080
+                  },
+                  "creator_name": {
+                    "type": "string"
+                  },
+                  "creator_email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "creator_phone": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "customer_note": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "bank_code": {
+                    "type": "string",
+                    "example": "058"
+                  },
+                  "account_number": {
+                    "type": "string",
+                    "example": "0123456789"
+                  },
+                  "terms_accepted": {
+                    "type": "boolean",
+                    "example": true
+                  }
                 }
               }
             }
           }
         },
         "responses": {
-          "201": { "description": "Order created" },
-          "422": { "description": "Validation error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-          "502": { "description": "Provider error" }
+          "201": {
+            "description": "Order created or idempotent replay",
+            "headers": {
+              "Idempotent-Replay": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "true when the stored response was replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentOrder"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Idempotency key conflict or request in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "502": {
+            "description": "Provider failure"
+          }
         }
       }
     },
     "/payment-orders/{reference}": {
       "get": {
+        "tags": [
+          "Payment orders"
+        ],
         "summary": "Get status and tracking for an order",
-        "parameters": [{ "name": "reference", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Order" }, "404": { "description": "Not found" } }
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReferencePath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentOrder"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
       }
     },
     "/sandbox/payment-orders/{reference}/pay": {
       "post": {
+        "tags": [
+          "Sandbox"
+        ],
         "summary": "Simulate a sandbox payment (local/testing only)",
-        "parameters": [{ "name": "reference", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "x-required-scope": "sandbox.write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReferencePath"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
-              "schema": { "type": "object", "properties": { "amount": { "type": "string" } } }
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "example": "250.00"
+                  }
+                }
+              }
             }
           }
         },
-        "responses": { "202": { "description": "Event queued" }, "404": { "description": "Not available" } }
+        "responses": {
+          "202": {
+            "description": "Sandbox event queued"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/payment-orders/{reference}/refunds": {
+      "post": {
+        "tags": [
+          "Payment orders"
+        ],
+        "summary": "Request a refund for a confirmed collection",
+        "description": "Creates a refund request for admin processing. Only providers with refund capability are accepted. The amount defaults to the collected amount.",
+        "x-required-scope": "refunds.write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReferencePath"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "250.00"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "example": "Customer requested a partial refund"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing refund returned for the same idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Refund"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Refund request accepted for admin processing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Refund"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    }
+  },
+  "x-webhooks": {
+    "order.paid": {
+      "description": "Sent when a collection is verified. Sign rawBody with HMAC-SHA256 using timestamp + '.' + rawBody.",
+      "headers": {
+        "X-NARA-Event": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "X-NARA-Delivery": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "X-NARA-Timestamp": {
+          "schema": {
+            "type": "integer"
+          }
+        },
+        "X-NARA-Signature": {
+          "schema": {
+            "type": "string",
+            "example": "sha256=..."
+          }
+        }
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "example": "order.paid"
+          },
+          "api_version": {
+            "type": "string",
+            "example": "v1"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PaymentOrder"
+          }
+        }
       }
     }
   }

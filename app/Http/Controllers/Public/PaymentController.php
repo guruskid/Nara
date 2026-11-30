@@ -6,7 +6,11 @@ use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Mail\PayerReceipt;
 use App\Models\PaymentOrder;
+use App\Models\PaymentOrderEvent;
+use App\Models\PaymentReport;
+use App\Rules\NotDisposableEmail;
 use App\Rules\Turnstile;
+use App\Services\Admin\AdminAlertService;
 use App\Support\OrderTracker;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Color\Color;
@@ -23,16 +27,82 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class PaymentController extends Controller
 {
-    public function show(string $token): View
+    public function show(Request $request, string $token): View
     {
         $order = $this->resolve($token);
         $order->load(['virtualAccount', 'beneficiary']);
+
+        $threshold = (int) config('compliance.payer_protection.warning_threshold_minor', 10000000);
+        $protected = ! $order->paid_at
+            && $order->status === OrderStatus::AwaitingPayment
+            && $order->collection_amount_minor !== null
+            && (int) $order->collection_amount_minor >= $threshold
+            && (bool) config('compliance.payer_protection.require_acknowledgement', true);
+        $acknowledged = (bool) $request->session()->get('payer_protection_'.$order->id);
+        $availableAt = $order->payment_details_available_at;
+        $detailsAvailable = ! $protected || ($acknowledged && ($availableAt === null || $availableAt->isPast()));
 
         return view('payments.show', [
             'order' => $order,
             'publicToken' => $token,
             'sandbox' => $order->payment_provider === 'sandbox' && ! app()->environment('production'),
+            'payerProtectionRequired' => $protected,
+            'payerProtectionAcknowledged' => $acknowledged,
+            'paymentDetailsAvailable' => $detailsAvailable,
+            'paymentDetailsAvailableAt' => $availableAt,
         ]);
+    }
+
+    public function acknowledgeProtection(Request $request, string $token): RedirectResponse
+    {
+        $order = $this->resolve($token);
+
+        $request->validate([
+            'acknowledged' => ['accepted'],
+        ]);
+
+        $request->session()->put('payer_protection_'.$order->id, true);
+
+        PaymentOrderEvent::query()->create([
+            'payment_order_id' => $order->id,
+            'event_type' => 'payer.protection_acknowledged',
+            'description' => 'Payer acknowledged the scam warning before viewing payment details.',
+            'actor_type' => 'payer',
+            'metadata' => ['ip' => $request->ip(), 'user_agent' => mb_substr((string) $request->userAgent(), 0, 500)],
+            'occurred_at' => now(),
+        ]);
+
+        return redirect()->route('pay.show', ['token' => $token]);
+    }
+
+    public function report(Request $request, string $token, AdminAlertService $alerts): RedirectResponse
+    {
+        $order = $this->resolve($token);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'in:'.implode(',', array_keys(PaymentReport::REASONS))],
+            'message' => ['required', 'string', 'min:5', 'max:1500'],
+            'reporter_email' => ['nullable', 'email:rfc', 'max:190'],
+        ]);
+
+        PaymentReport::query()->create([
+            'payment_order_id' => $order->id,
+            'reason' => $validated['reason'],
+            'message' => $validated['message'],
+            'reporter_email' => $validated['reporter_email'] ?? null,
+            'status' => 'open',
+            'ip_address' => $request->ip(),
+        ]);
+
+        $alerts->send('Payer reported a payment problem', [
+            'Order: '.$order->public_reference,
+            'Reason: '.(PaymentReport::REASONS[$validated['reason']] ?? $validated['reason']),
+            'Message: '.mb_substr($validated['message'], 0, 500),
+            'Reporter: '.($validated['reporter_email'] ?? 'not provided'),
+            'Status: '.$order->status->label(),
+        ], ['super_admin', 'finance', 'support']);
+
+        return back()->with('payer_report', 'Thank you. NARA support has received your report and will review the payment.');
     }
 
     public function emailReceipt(Request $request, string $token): RedirectResponse
@@ -40,7 +110,7 @@ class PaymentController extends Controller
         $order = $this->resolve($token);
 
         $validated = $request->validate([
-            'email' => ['required', 'email:rfc', 'max:190'],
+            'email' => ['required', 'email:rfc', 'max:190', new NotDisposableEmail],
             'cf-turnstile-response' => Turnstile::rules(),
         ]);
 

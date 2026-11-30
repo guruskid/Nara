@@ -73,7 +73,7 @@ Administrators are separate privileged accounts created by the seeder and manage
 ## Creating an administrator
 
 ```bash
-php artisan nara:create-admin admin@getnara.com --name="NARA Administrator" --role=super_admin
+php artisan nara:create-admin admin@usenara.ng --name="NARA Administrator" --role=super_admin
 ```
 
 You will be prompted for a password when `--password` is omitted. Add `--reset-mfa` if an administrator needs to enrol their authenticator again.

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AdminRole;
+use App\Notifications\AdminResetPasswordNotification;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -30,8 +31,14 @@ class AdminUser extends Authenticatable
             'mfa_enabled' => 'boolean',
             'mfa_email_enabled' => 'boolean',
             'is_active' => 'boolean',
+            'session_version' => 'integer',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new AdminResetPasswordNotification($token));
     }
 
     public function activityLogs(): HasMany
@@ -65,6 +72,26 @@ class AdminUser extends Authenticatable
     public function canViewSensitiveData(): bool
     {
         return $this->role->canViewSensitiveData();
+    }
+
+    public function canReviewKyc(): bool
+    {
+        return $this->role->canReviewKyc();
+    }
+
+    public function canViewRiskIntelligence(): bool
+    {
+        return $this->role->canViewRiskIntelligence();
+    }
+
+    public function canManageRisk(): bool
+    {
+        return $this->role->canManageRisk();
+    }
+
+    public function isReadOnly(): bool
+    {
+        return $this->role->isReadOnly();
     }
 
     public function hasMfa(): bool

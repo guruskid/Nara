@@ -48,6 +48,19 @@
     </div>
 </div>
 
+<div class="card mt-4 p-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h2 class="text-sm font-extrabold text-brand-950">Active sessions</h2>
+            <p class="mt-1 text-xs leading-relaxed text-slate-500">Sign out every other browser or device signed into this admin account. This session stays active.</p>
+        </div>
+        <form method="POST" action="{{ route('admin.security.sessions.revoke') }}" onsubmit="return confirm('Sign out all other admin sessions?');">
+            @csrf
+            <button class="btn btn-secondary btn-sm" type="submit">Sign out other sessions</button>
+        </form>
+    </div>
+</div>
+
 <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900">
     <p class="font-extrabold">Security note</p>
     <p class="mt-1">If you enable email authentication while authenticator app MFA is off, emailed codes become your second factor. Skipping all MFA leaves this administrator account protected by password only. Enable at least one method.</p>

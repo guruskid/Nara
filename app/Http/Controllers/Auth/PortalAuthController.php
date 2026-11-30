@@ -183,6 +183,7 @@ class PortalAuthController extends Controller
     {
         Auth::login($user, $remember);
         $request->session()->regenerate();
+        $request->session()->put('user_session_version', $user->session_version);
         $user->update([
             'last_login_at' => now(),
             'last_login_ip' => $request->ip(),
@@ -243,6 +244,7 @@ class PortalAuthController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put('user_session_version', $user->session_version);
 
         return redirect()->route('developer.dashboard')
             ->with('success', 'Welcome to NARA Developers. Create a sandbox API key to get started.');

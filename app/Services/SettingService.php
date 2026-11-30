@@ -144,6 +144,26 @@ final class SettingService
         return $this->isCurrencyEnabled(Currency::USD);
     }
 
+    public function beneficiaryKycThreshold(Currency $currency): int
+    {
+        $default = (int) config('compliance.beneficiary_kyc.thresholds_minor.default', 50000000);
+
+        return $this->int(
+            'beneficiary_kyc_threshold_'.$currency->value.'_minor',
+            $this->int('beneficiary_kyc_threshold_NGN_minor', $default),
+        );
+    }
+
+    public function beneficiaryKycMandatory(): bool
+    {
+        return $this->bool('beneficiary_kyc_mandatory', (bool) config('compliance.beneficiary_kyc.mandatory', false));
+    }
+
+    public function settlementAutoReleaseEnabled(): bool
+    {
+        return $this->bool('settlement_auto_release_enabled', (bool) config('compliance.beneficiary_kyc.auto_release', true));
+    }
+
     public function brandName(): string
     {
         return (string) config('nara.brand.name', 'NARA');
@@ -151,7 +171,7 @@ final class SettingService
 
     public function supportEmail(): string
     {
-        return (string) $this->get('support_email', config('nara.brand.support_email', 'support@getnara.com'));
+        return (string) $this->get('support_email', config('nara.brand.support_email', 'support@usenara.ng'));
     }
 
     public function supportPhone(): string

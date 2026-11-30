@@ -1,5 +1,10 @@
 <?php
 
+use App\Services\Payments\Providers\FincraProvider;
+use App\Services\Payments\Providers\FlutterwaveProvider;
+use App\Services\Payments\Providers\MonnifyProvider;
+use App\Services\Payments\Providers\SandboxProvider;
+
 return [
     'default' => env('NARA_PAYMENT_PROVIDER', 'sandbox'),
 
@@ -10,10 +15,16 @@ return [
         'retry_sleep_ms' => (int) env('PAYMENT_PROVIDER_RETRY_SLEEP', 250),
     ],
 
+    'health' => [
+        'failure_threshold' => (int) env('PAYMENT_PROVIDER_FAILURE_THRESHOLD', 5),
+        'failure_window_minutes' => (int) env('PAYMENT_PROVIDER_FAILURE_WINDOW', 10),
+        'cooldown_seconds' => (int) env('PAYMENT_PROVIDER_COOLDOWN', 120),
+    ],
+
     'providers' => [
         'sandbox' => [
             'name' => 'NARA Sandbox',
-            'driver' => \App\Services\Payments\Providers\SandboxProvider::class,
+            'driver' => SandboxProvider::class,
             'enabled' => env('NARA_SANDBOX_ENABLED', env('APP_ENV') !== 'production'),
             'base_url' => env('NARA_SANDBOX_BASE_URL', env('APP_URL')),
             'webhook_secret' => env('NARA_SANDBOX_WEBHOOK_SECRET', 'sandbox-webhook-secret'),
@@ -22,7 +33,7 @@ return [
 
         'monnify' => [
             'name' => 'Monnify',
-            'driver' => \App\Services\Payments\Providers\MonnifyProvider::class,
+            'driver' => MonnifyProvider::class,
             'enabled' => env('MONNIFY_ENABLED', false),
             'base_url' => env('MONNIFY_BASE_URL', 'https://sandbox.monnify.com'),
             'api_key' => env('MONNIFY_API_KEY'),
@@ -34,7 +45,7 @@ return [
 
         'flutterwave' => [
             'name' => 'Flutterwave',
-            'driver' => \App\Services\Payments\Providers\FlutterwaveProvider::class,
+            'driver' => FlutterwaveProvider::class,
             'enabled' => env('FLUTTERWAVE_ENABLED', false),
             'base_url' => env('FLUTTERWAVE_BASE_URL', 'https://api.flutterwave.com/v3'),
             'secret_key' => env('FLUTTERWAVE_SECRET_KEY'),
@@ -44,7 +55,7 @@ return [
 
         'fincra' => [
             'name' => 'Fincra',
-            'driver' => \App\Services\Payments\Providers\FincraProvider::class,
+            'driver' => FincraProvider::class,
             'enabled' => env('FINCRA_ENABLED', false),
             'base_url' => env('FINCRA_BASE_URL', 'https://sandboxapi.fincra.com'),
             'api_key' => env('FINCRA_API_KEY'),

@@ -43,6 +43,7 @@ class EnsureComingSoon
             'webhooks/*',
             'up',
             'api/v1/health',
+            'verify-beneficiary/*',
         );
     }
 }

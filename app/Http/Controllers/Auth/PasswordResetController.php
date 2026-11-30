@@ -71,6 +71,7 @@ class PasswordResetController extends Controller
                 ])->save();
 
                 Auth::login($user);
+                request()->session()->put('user_session_version', $user->session_version);
             },
         );
 

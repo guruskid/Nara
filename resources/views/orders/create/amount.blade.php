@@ -16,6 +16,8 @@
 
     @include('partials.flashes')
 
+    @include('partials.settlement-country')
+
     <form method="POST" action="{{ route('create.amount.store') }}" class="mt-7 space-y-6" x-data="{ submitting: false, openAmount: @js($isOpenAmount) }" @submit="submitting = true">
         @csrf
         <div class="card p-6">

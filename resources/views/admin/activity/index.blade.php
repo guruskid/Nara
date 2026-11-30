@@ -5,6 +5,7 @@
 @section('content')
 <div class="flex flex-wrap items-end justify-between gap-3">
     <div><h1 class="text-xl font-extrabold tracking-tight text-brand-950">Activity logs</h1><p class="mt-1 text-xs text-slate-500">Audit trail for administrative and sensitive actions.</p></div>
+    <a href="{{ route('admin.activity.export', request()->query()) }}" class="btn btn-secondary btn-sm">Export CSV</a>
 </div>
 
 <form method="GET" class="card mt-4 p-4">

@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             CommissionRuleSeeder::class,
             ProviderSeeder::class,
             SettingSeeder::class,
+            DisposableEmailDomainSeeder::class,
             AdminUserSeeder::class,
             ApiClientSeeder::class,
         ]);

@@ -35,6 +35,13 @@ class SettingSeeder extends Seeder
             ['key' => 'sms_notifications_enabled', 'value' => (bool) config('nara.notifications.sms_enabled', false), 'type' => 'boolean', 'group' => 'notifications', 'label' => 'SMS notifications'],
             ['key' => 'whatsapp_notifications_enabled', 'value' => (bool) config('nara.notifications.whatsapp_enabled', false), 'type' => 'boolean', 'group' => 'notifications', 'label' => 'WhatsApp notifications'],
             ['key' => 'manual_review_threshold_minor', 'value' => (int) config('nara.compliance.manual_review_threshold', 200000000), 'type' => 'integer', 'group' => 'risk', 'label' => 'Manual review threshold (NGN minor)'],
+            ['key' => 'beneficiary_kyc_threshold_NGN_minor', 'value' => (int) config('compliance.beneficiary_kyc.thresholds_minor.NGN', 50000000), 'type' => 'integer', 'group' => 'risk', 'label' => 'Beneficiary KYC threshold NGN (kobo)'],
+            ['key' => 'beneficiary_kyc_threshold_USD_minor', 'value' => (int) config('compliance.beneficiary_kyc.thresholds_minor.USD', 50000), 'type' => 'integer', 'group' => 'risk', 'label' => 'Beneficiary KYC threshold USD (cents)'],
+            ['key' => 'beneficiary_kyc_mandatory', 'value' => (bool) config('compliance.beneficiary_kyc.mandatory', false), 'type' => 'boolean', 'group' => 'risk', 'label' => 'Require beneficiary KYC regardless of amount'],
+            ['key' => 'beneficiary_kyc_token_expiry_hours', 'value' => (int) config('compliance.beneficiary_kyc.token_expiry_hours', 72), 'type' => 'integer', 'group' => 'risk', 'label' => 'KYC invitation expiry hours'],
+            ['key' => 'beneficiary_kyc_max_attempts', 'value' => (int) config('compliance.beneficiary_kyc.max_attempts', 5), 'type' => 'integer', 'group' => 'risk', 'label' => 'Maximum KYC attempts'],
+            ['key' => 'beneficiary_kyc_reverification_days', 'value' => (int) config('compliance.beneficiary_kyc.reverification_days', 365), 'type' => 'integer', 'group' => 'risk', 'label' => 'Beneficiary reverification days'],
+            ['key' => 'settlement_auto_release_enabled', 'value' => (bool) config('compliance.beneficiary_kyc.auto_release', true), 'type' => 'boolean', 'group' => 'risk', 'label' => 'Allow automatic settlement after checks'],
         ];
 
         foreach ($settings as $setting) {

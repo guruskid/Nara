@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Currency;
 use App\Enums\SettlementStatus;
+use App\Exceptions\InvalidStatusTransitionException;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +30,26 @@ class Settlement extends Model
             'completed_at' => 'datetime',
             'metadata' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $settlement): void {
+            if (! $settlement->isDirty('status')) {
+                return;
+            }
+
+            $from = SettlementStatus::tryFrom((string) $settlement->getRawOriginal('status'));
+            $to = $settlement->getAttribute('status');
+
+            if (! $from instanceof SettlementStatus || ! $to instanceof SettlementStatus) {
+                return;
+            }
+
+            if (! $from->canTransitionTo($to)) {
+                throw InvalidStatusTransitionException::forSettlement($settlement, $from, $to);
+            }
+        });
     }
 
     public function order(): BelongsTo
