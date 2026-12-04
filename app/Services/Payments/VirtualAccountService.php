@@ -7,6 +7,7 @@ use App\Enums\ProviderCapability;
 use App\Models\PaymentOrder;
 use App\Models\VirtualAccount;
 use App\Services\Payments\DTO\VirtualAccountRequest;
+use App\Services\Payments\Exceptions\PaymentProviderException;
 use App\Services\Payments\Exceptions\UnsupportedCapabilityException;
 
 final class VirtualAccountService
@@ -47,12 +48,46 @@ final class VirtualAccountService
             metadata: ['order_id' => $order->id],
         ));
 
+        $accountNumberHash = hash('sha256', implode('|', [
+            $provider->slug(),
+            (string) $result->bankCode,
+            $order->collection_currency->value,
+            $result->accountNumber,
+        ]));
+
+        $fingerprint = VirtualAccount::fingerprintFor(
+            $provider->slug(),
+            $order->collection_currency->value,
+            $result->accountNumber,
+        );
+
+        if (VirtualAccount::query()
+            ->where('provider', $provider->slug())
+            ->where(function ($query) use ($accountNumberHash, $fingerprint): void {
+                $query->where('account_number_hash', $accountNumberHash)
+                    ->orWhere('account_number_fingerprint', $fingerprint);
+            })
+            ->exists()) {
+            throw new PaymentProviderException('The provider returned a virtual account that was already issued by NARA. Reissued numbers are permanently blocked to prevent payments reaching the wrong request.');
+        }
+
+        $providerReference = $result->providerReference;
+
+        if (VirtualAccount::query()
+            ->where('provider', $provider->slug())
+            ->where('provider_reference', $providerReference)
+            ->exists()) {
+            $providerReference .= '-'.substr(bin2hex(random_bytes(4)), 0, 8);
+        }
+
         $account = VirtualAccount::create([
             'payment_order_id' => $order->id,
             'provider' => $provider->slug(),
-            'provider_reference' => $result->providerReference,
+            'provider_reference' => $providerReference,
             'account_number_encrypted' => $result->accountNumber,
             'account_number_last4' => substr($result->accountNumber, -4),
+            'account_number_hash' => $accountNumberHash,
+            'account_number_fingerprint' => $fingerprint,
             'account_name' => $result->accountName,
             'bank_name' => $result->bankName,
             'bank_code' => $result->bankCode,

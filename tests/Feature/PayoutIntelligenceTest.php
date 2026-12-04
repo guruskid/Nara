@@ -8,6 +8,7 @@ use App\Exceptions\RiskHoldException;
 use App\Models\AdminUser;
 use App\Models\PaymentOrder;
 use App\Models\PayoutDestinationAssessment;
+use App\Models\SystemSetting;
 use App\Services\Settlements\PayoutService;
 use App\Services\Settlements\SettlementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +24,10 @@ class PayoutIntelligenceTest extends TestCase
     {
         parent::setUp();
         $this->seed();
+        SystemSetting::query()->updateOrCreate(
+            ['key' => 'beneficiary_kyc_threshold_NGN_minor'],
+            ['value' => 500000000, 'type' => 'integer', 'group' => 'risk', 'label' => 'Test KYC threshold'],
+        );
     }
 
     public function test_payout_destination_mismatch_holds_settlement_before_provider_payout(): void

@@ -4,6 +4,7 @@ namespace App\Services\Webhooks;
 
 use App\Enums\WebhookStatus;
 use App\Jobs\ProcessWebhookEvent;
+use App\Models\VirtualAccount;
 use App\Models\WebhookEvent;
 use App\Services\Payments\PaymentProviderManager;
 use Illuminate\Http\Request;
@@ -57,6 +58,13 @@ final class PaymentWebhookService
             return ['accepted' => false, 'message' => 'Invalid webhook signature.', 'event_id' => $event->id];
         }
 
+        $sanitised = $this->sanitisePayload($verification->payload);
+        $fingerprint = $this->receivingAccountFingerprint($providerSlug, $verification->payload);
+
+        if ($fingerprint !== null) {
+            $sanitised['receiving_account_fingerprint'] = $fingerprint;
+        }
+
         $event = WebhookEvent::firstOrCreate(
             ['idempotency_key' => $verification->idempotencyKey],
             [
@@ -66,7 +74,7 @@ final class PaymentWebhookService
                 'status' => WebhookStatus::Received->value,
                 'signature_valid' => true,
                 'headers' => $verification->headers,
-                'payload' => $this->sanitisePayload($verification->payload),
+                'payload' => $sanitised,
             ],
         );
 
@@ -85,6 +93,30 @@ final class PaymentWebhookService
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
+    /**
+     * Compute a non-sensitive fingerprint for the receiving account, if the
+     * webhook payload includes the account number and currency. The fingerprint
+     * survives payload sanitisation so late/misrouted payments can be resolved.
+     */
+    private function receivingAccountFingerprint(string $provider, array $payload): ?string
+    {
+        $accountNumber = trim((string) (
+            $payload['account_number']
+            ?? $payload['accountNumber']
+            ?? $payload['destination_account']
+            ?? $payload['destinationAccount']
+            ?? ''
+        ));
+
+        $currency = $payload['currency'] ?? null;
+
+        if ($accountNumber === '' || ! is_string($currency) || $currency === '') {
+            return null;
+        }
+
+        return VirtualAccount::fingerprintFor($provider, $currency, $accountNumber);
+    }
+
     private function sanitisePayload(array $payload): array
     {
         $sensitive = ['accountnumber', 'account_number', 'bvn', 'nin', 'cardnumber', 'card_number', 'cvv', 'pin'];
@@ -115,6 +147,13 @@ final class PaymentWebhookService
             throw new \RuntimeException('Sandbox simulation is disabled in production.');
         }
 
+        $sanitised = $payload;
+        $fingerprint = $this->receivingAccountFingerprint('sandbox', $payload);
+
+        if ($fingerprint !== null) {
+            $sanitised['receiving_account_fingerprint'] = $fingerprint;
+        }
+
         $event = WebhookEvent::firstOrCreate(
             ['idempotency_key' => 'sandbox:'.($payload['event_id'] ?? hash('sha256', json_encode($payload)))],
             [
@@ -124,7 +163,7 @@ final class PaymentWebhookService
                 'status' => WebhookStatus::Received->value,
                 'signature_valid' => true,
                 'headers' => ['x-nara-sandbox-signature' => 'simulated'],
-                'payload' => $payload,
+                'payload' => $sanitised,
             ],
         );
 

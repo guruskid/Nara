@@ -70,6 +70,14 @@ class OrderController extends Controller
             $query->where('requires_review', true);
         }
 
+        if ($request->has('archived')) {
+            if ($request->boolean('archived')) {
+                $query->whereNotNull('archived_at');
+            } else {
+                $query->whereNull('archived_at');
+            }
+        }
+
         if ($from = $request->query('from')) {
             $query->whereDate('created_at', '>=', $from);
         }
@@ -130,7 +138,7 @@ class OrderController extends Controller
         if ($decision === 'refund') {
             $amount = $request->validated('refund_amount')
                 ? Money::fromDecimal((string) $request->validated('refund_amount'), $order->collection_currency)
-                : $order->collectionMoney();
+                : $order->refundableMoney();
 
             app(FraudRiskService::class)->assessRefund($order, $amount->minor);
 

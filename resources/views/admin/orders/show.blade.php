@@ -12,6 +12,7 @@
     $canViewSensitive = (bool) $user?->canViewSensitiveData();
     $canReviewKyc = (bool) $user?->canReviewKyc();
     $activeHold = $order->activeSettlementHold();
+    $hasCompletedRefund = $order->refunds->contains(fn ($refund): bool => in_array($refund->status, ['completed', 'successful'], true));
 @endphp
 
 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -29,17 +30,47 @@
             @if($order->payment_provider === 'sandbox')
                 <x-badge tone="amber" label="Sandbox" />
             @endif
+            @if($order->isArchived())
+                <x-badge tone="slate" label="Archived" />
+            @endif
+            @if((int) $order->extension_count > 0)
+                <x-badge tone="blue" :label="'Extended '.$order->extension_count.'x'" />
+            @endif
         </div>
     </div>
     <div class="flex flex-wrap gap-2">
         <a href="{{ route('pay.receipt', ['token' => $order->publicToken()]) }}" target="_blank" class="btn btn-secondary btn-sm">Payer receipt</a>
         <a href="{{ route('pay.show', ['token' => $order->publicToken()]) }}" target="_blank" class="btn btn-secondary btn-sm">Open payer page</a>
+        @if(($order->requires_review || $order->paid_at === null) && ! $hasCompletedRefund)
+            <a href="#reconciliation-decision" class="btn btn-primary btn-sm">Review payment ↓</a>
+        @endif
     </div>
 </div>
 
 <div class="mt-4">
     <x-order-tracker :tracking="$tracking" />
 </div>
+
+@if($lookup)
+    <div class="mt-4 rounded-2xl border {{ ($lookup['status'] ?? null) === 'successful' ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-amber-200 bg-amber-50 text-amber-950' }} p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full {{ ($lookup['status'] ?? null) === 'successful' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">{{ ($lookup['status'] ?? null) === 'successful' ? '✓' : '!' }}</span>
+                <div>
+                    <p class="text-sm font-extrabold">{{ ($lookup['status'] ?? null) === 'successful' ? 'Provider payment verified' : 'Provider payment not yet verified' }}</p>
+                    <p class="mt-0.5 text-xs opacity-75">{{ $lookup['message'] ?? 'Provider status returned.' }}</p>
+                </div>
+            </div>
+            @if(($lookup['status'] ?? null) === 'successful' && ($order->requires_review || $order->paid_at === null) && ! $hasCompletedRefund)
+                <a href="#reconciliation-decision" class="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-extrabold text-white hover:bg-emerald-800">Continue to approval ↓</a>
+            @endif
+        </div>
+        <div class="mt-3 flex flex-wrap gap-x-6 gap-y-1 border-t border-current/10 pt-3 text-xs">
+            <span>Amount: <strong>{{ \App\Support\Money::fromMinor((int) ($lookup['amount_minor'] ?? 0), \App\Enums\Currency::tryFrom((string) ($lookup['currency'] ?? 'NGN')) ?? \App\Enums\Currency::NGN)->format() }}</strong></span>
+            <span>Transaction: <strong class="font-mono">{{ $lookup['transaction_id'] ?? '—' }}</strong></span>
+        </div>
+    </div>
+@endif
 
 <div class="mt-4 grid gap-4 xl:grid-cols-[1.3fr_0.7fr]">
     <div class="space-y-4">
@@ -200,6 +231,14 @@
             <h2 class="text-sm font-extrabold text-brand-950">Provider verification</h2>
             <p class="mt-1 text-[0.68rem] leading-relaxed text-slate-500">Query the provider that issued this order. NARA never accepts a manual “mark as paid” action without provider evidence.</p>
 
+            @if($order->payment_provider === 'sandbox')
+                <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                    <p class="font-extrabold">Sandbox order</p>
+                    <p class="mt-1 leading-relaxed">Provider lookup will remain pending until a signed sandbox payment event is posted. Do not use a real bank transfer for this test order.</p>
+                    <a href="{{ route('sandbox.show', ['token' => $order->publicToken()]) }}" target="_blank" rel="noopener" class="mt-2 inline-flex font-extrabold underline underline-offset-2">Open sandbox simulator →</a>
+                </div>
+            @endif
+
             @if($lookup)
                 <div class="mt-3 rounded-xl border border-line bg-canvas p-3 text-xs">
                     <p class="font-bold text-brand-950">Provider: {{ $lookup['provider'] }}</p>
@@ -259,7 +298,8 @@
             </div>
         </div>
 
-        @if($activeHold)
+        @if($activeHold && ! $hasCompletedRefund)
+            @php $isDestinationHold = str_starts_with((string) $activeHold->hold_reason, 'Payout destination review'); @endphp
             <div class="card p-5">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -274,22 +314,30 @@
                     <div><dt class="text-slate-500">Created</dt><dd class="mt-0.5 font-bold text-brand-950">{{ $activeHold->created_at?->format('j M Y, g:ia') ?? '—' }}</dd></div>
                 </dl>
 
-                @if($user?->canManageMoney())
+                @if($isDestinationHold)
+                    <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        <p class="font-extrabold">Destination approval required</p>
+                        <p class="mt-1 leading-relaxed">Do not release this hold directly. Approve the payout destination assessment so the system can release the correct hold and re-queue settlement without recreating the risk alert.</p>
+                        @if($user?->canManageMoney())
+                            <a href="{{ route('admin.risk.payout-destinations', ['order_id' => $order->id]) }}" class="mt-2 inline-flex font-extrabold underline underline-offset-2">Review payout destination →</a>
+                        @endif
+                    </div>
+                @elseif($user?->canManageMoney())
                     <form method="POST" action="{{ route('admin.settlement-holds.release', $activeHold) }}" class="mt-3 flex flex-wrap gap-2">
                         @csrf
                         <input class="input h-9 flex-1 text-xs" name="reason" placeholder="Release reason (reviewed, verified, evidence checked)" required maxlength="1000">
                         <button class="btn btn-primary btn-sm" type="submit">Release hold and settle</button>
                     </form>
-                @else
+                @elseif(! $isDestinationHold)
                     <p class="mt-3 text-[0.68rem] text-red-700">Your role cannot release settlement holds.</p>
                 @endif
             </div>
         @endif
 
-        @if($order->requires_review || $order->paid_at === null)
-            <div class="card p-5">
+        @if(($order->requires_review || $order->paid_at === null) && ! $hasCompletedRefund)
+            <div id="reconciliation-decision" class="scroll-mt-24 rounded-xl border-2 border-brand-200 bg-brand-50/40 p-5 shadow-sm">
                 <h2 class="text-sm font-extrabold text-brand-950">Reconciliation decision</h2>
-                <p class="mt-1 text-[0.68rem] leading-relaxed text-slate-500">Accepting a payment performs a fresh provider lookup. If the provider does not confirm the amount and currency, the action is rejected.</p>
+                <p class="mt-1 text-[0.68rem] leading-relaxed text-slate-600">This is the approval area for a late or exceptional payment. Accepting performs a fresh provider lookup; NARA will reject the action if the provider does not confirm the amount and currency.</p>
 
                 @if($user?->canManageMoney())
                     <form method="POST" action="{{ route('admin.orders.resolve', $order) }}" class="mt-3 space-y-3">
@@ -304,7 +352,8 @@
                         </div>
                         <div>
                             <label class="field-label" for="refund_amount">Refund amount (only for refunds)</label>
-                            <input class="input" id="refund_amount" name="refund_amount" value="{{ $order->collectionMoney()->toDecimal() }}" inputmode="decimal">
+                            <input class="input" id="refund_amount" name="refund_amount" value="{{ $order->refundableMoney()->toDecimal() }}" inputmode="decimal">
+                            <p class="help">Maximum refundable amount after NARA commission: {{ $order->refundableMoney()->format() }}.</p>
                         </div>
                         <label class="flex items-start gap-2 text-[0.68rem] text-slate-600">
                             <input type="checkbox" name="allow_partial" value="1" class="mt-0.5 rounded border-line">
@@ -314,7 +363,7 @@
                             <label class="field-label" for="note">Reconciliation note (required)</label>
                             <textarea class="input min-h-24" id="note" name="note" required minlength="10" maxlength="1000" placeholder="Explain the provider evidence and decision."></textarea>
                         </div>
-                        <button class="btn btn-primary w-full" type="submit">Run verified decision</button>
+                        <button class="btn btn-primary w-full" type="submit">Accept verified payment / run decision</button>
                     </form>
                 @else
                     <p class="mt-3 text-xs text-red-700">Your role cannot make financial decisions.</p>

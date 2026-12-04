@@ -65,7 +65,9 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    // NARA operates from Nigeria. Database timestamps remain database-managed
+    // timestamps; application displays and scheduler times use Lagos time.
+    'timezone' => env('APP_TIMEZONE', 'Africa/Lagos'),
 
     /*
     |--------------------------------------------------------------------------

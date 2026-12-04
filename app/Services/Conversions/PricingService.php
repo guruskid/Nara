@@ -5,6 +5,8 @@ namespace App\Services\Conversions;
 use App\Enums\Currency;
 use App\Enums\ProviderCapability;
 use App\Services\Payments\Exceptions\UnsupportedCapabilityException;
+use App\Services\Payments\PaymentProviderManager;
+use App\Services\Payments\ProviderPricingService;
 use App\Support\CommissionBreakdown;
 use App\Support\CommissionEngine;
 use App\Support\Money;
@@ -15,6 +17,8 @@ final class PricingService
     public function __construct(
         private readonly CommissionEngine $commission,
         private readonly CurrencyConversionService $conversions,
+        private readonly PaymentProviderManager $providers,
+        private readonly ProviderPricingService $providerPricing,
     ) {}
 
     public function openEstimate(Currency $collectionCurrency, Currency $settlementCurrency): PricingEstimate
@@ -41,6 +45,13 @@ final class PricingService
         if ($collectionCurrency === $settlementCurrency) {
             $gross = $amount;
             $breakdown = $this->commission->calculate($settlementCurrency, $gross, $rule, $collectionCurrency);
+
+            $provider = $this->providers->forCollection($collectionCurrency);
+            $providerFee = $this->providerPricing->collectionFee($provider->slug(), $gross);
+
+            if ($providerFee !== null) {
+                $breakdown = $this->providerPricing->applyCollectionFee($breakdown, $providerFee);
+            }
 
             return new PricingEstimate(
                 settlementCurrency: $settlementCurrency,

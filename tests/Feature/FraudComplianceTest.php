@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AdminRole;
+use App\Jobs\ProcessSuccessfulPayment;
 use App\Models\AdminUser;
 use App\Models\BlockedIdentity;
 use App\Models\ComplianceCase;
@@ -15,6 +16,7 @@ use App\Services\Orders\OrderService;
 use App\Services\Risk\ApprovalService;
 use App\Services\Risk\FraudRiskService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\CreatesNaraOrders;
 use Tests\TestCase;
@@ -267,6 +269,26 @@ class FraudComplianceTest extends TestCase
 
         $this->assertSame('clear', $order->refresh()->risk_status);
         $this->assertSame('resolved', $alert->refresh()->status);
+    }
+
+    public function test_clearing_risk_on_a_paid_order_restarts_settlement(): void
+    {
+        Queue::fake();
+
+        $order = $this->createNaraOrder()->order;
+        $order->update([
+            'status' => 'paid',
+            'paid_at' => now(),
+            'risk_status' => 'review',
+            'risk_score' => 55,
+            'requires_review' => true,
+        ]);
+
+        app(FraudRiskService::class)->clear($order, 'Reviewed and cleared.');
+
+        Queue::assertPushed(ProcessSuccessfulPayment::class, function (ProcessSuccessfulPayment $job) use ($order): bool {
+            return $job->orderId === $order->id;
+        });
     }
 
     public function test_admin_can_manage_blocklist_cases_and_screenings(): void

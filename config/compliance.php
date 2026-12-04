@@ -13,15 +13,15 @@ return [
     */
     'beneficiary_kyc' => [
         'thresholds_minor' => [
-            'NGN' => 50000000,
+            'NGN' => 5000000,
             'USD' => 50000,
-            'default' => 50000000,
+            'default' => 5000000,
         ],
         // Admin changes cannot go below these without a code deployment.
         'minimum_thresholds_minor' => [
-            'NGN' => 10000000,
+            'NGN' => 5000000,
             'USD' => 10000,
-            'default' => 10000000,
+            'default' => 5000000,
         ],
         'mandatory' => false,
         'token_expiry_hours' => 72,

@@ -64,6 +64,12 @@
                     <h1 class="text-xl font-extrabold text-brand-950">This request was cancelled</h1>
                     <p class="mt-2 text-sm text-slate-600">No payment should be made to the previous account. Ask the recipient to create a new request.</p>
                 </div>
+            @elseif($order->refunds->contains(fn ($refund): bool => in_array($refund->status, ['completed', 'successful'], true)))
+                <div class="px-5 py-8 text-center">
+                    <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">✓</span>
+                    <h1 class="mt-4 text-xl font-extrabold text-brand-950">Payment refunded</h1>
+                    <p class="mt-2 text-sm leading-relaxed text-slate-600">This payment was refunded after review. No settlement was made to the beneficiary.</p>
+                </div>
             @elseif($order->requires_review && $order->hasReceivedPayment())
                 <div class="px-5 py-8 text-center">
                     <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700">

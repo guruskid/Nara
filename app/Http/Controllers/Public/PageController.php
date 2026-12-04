@@ -72,6 +72,11 @@ class PageController extends Controller
         ]);
     }
 
+    public function trust(): View
+    {
+        return view('public.trust');
+    }
+
     public function submitContact(ContactRequest $request): RedirectResponse
     {
         $data = $request->validated();

@@ -31,8 +31,10 @@ final class OrderTracker
         $settlement = $order->settlement;
         $payout = $settlement?->payouts?->sortByDesc('id')->first();
         $paymentReceived = $order->hasReceivedPayment();
+        $hasRefunded = ($order->relationLoaded('refunds') ? $order->refunds : $order->refunds()->get())
+            ->contains(fn ($refund): bool => in_array($refund->status, ['completed', 'successful'], true));
 
-        $state = self::state($order, $hasLate, $hasMismatch, $hasReceived);
+        $state = self::state($order, $hasLate, $hasMismatch, $hasReceived, $hasRefunded);
 
         $steps = [
             self::step('created', 'Request created', 'done', $order->created_at?->format('j M Y, g:ia')),
@@ -71,12 +73,19 @@ final class OrderTracker
         $steps[] = self::step(
             'payout',
             'Payout to beneficiary',
-            $order->status === OrderStatus::Settled ? 'done'
+            $hasRefunded ? 'failed' : ($order->status === OrderStatus::Settled ? 'done'
                 : ($settlement?->status === SettlementStatus::Failed || $payout?->status === PayoutStatus::Failed ? 'failed'
-                    : ($settlement ? 'active' : 'pending')),
-            $payout?->status->label() ?? $settlement?->status->label(),
+                    : ($settlement ? 'active' : 'pending'))),
+            $hasRefunded ? 'Not paid out — payment refunded' : ($payout?->status->label() ?? $settlement?->status->label()),
         );
-        $steps[] = self::step('settled', 'Settled', $order->status === OrderStatus::Settled ? 'done' : 'pending', $order->settled_at?->format('j M Y, g:ia'));
+        $steps[] = self::step('settled', 'Settled', $hasRefunded ? 'failed' : ($order->status === OrderStatus::Settled ? 'done' : 'pending'), $hasRefunded ? 'Refunded' : $order->settled_at?->format('j M Y, g:ia'));
+        if ($hasRefunded) {
+            $refund = ($order->relationLoaded('refunds') ? $order->refunds : $order->refunds()->get())
+                ->whereIn('status', ['completed', 'successful'])
+                ->sortByDesc('completed_at')
+                ->first();
+            $steps[] = self::step('refunded', 'Payment refunded', 'done', $refund?->completed_at?->format('j M Y, g:ia'));
+        }
 
         return [
             'state' => $state,
@@ -86,8 +95,12 @@ final class OrderTracker
         ];
     }
 
-    private static function state(PaymentOrder $order, bool $hasLate, bool $hasMismatch, bool $hasReceived): string
+    private static function state(PaymentOrder $order, bool $hasLate, bool $hasMismatch, bool $hasReceived, bool $hasRefunded): string
     {
+        if ($hasRefunded) {
+            return 'refunded';
+        }
+
         if ($order->status === OrderStatus::Settled) {
             return 'settled';
         }
@@ -136,6 +149,7 @@ final class OrderTracker
             'review' => 'Payment under review',
             'cancelled' => 'Request cancelled',
             'failed' => 'Request failed',
+            'refunded' => 'Payment refunded',
             default => 'Status update',
         };
     }
@@ -155,6 +169,7 @@ final class OrderTracker
             'review' => 'NARA has paused automatic settlement while the payment is reviewed.',
             'cancelled' => 'This request was cancelled before a payment was confirmed.',
             'failed' => 'This request could not be completed. Support has been notified.',
+            'refunded' => 'The payment was refunded after review. NARA retained its applicable commission; no beneficiary payout was made.',
             default => 'NARA is checking the latest provider status.',
         };
     }

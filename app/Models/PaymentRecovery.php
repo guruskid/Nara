@@ -17,7 +17,16 @@ class PaymentRecovery extends Model
             'currency' => Currency::class,
             'payload' => 'array',
             'resolved_at' => 'datetime',
+            'sla_due_at' => 'datetime',
+            'last_alerted_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $recovery): void {
+            $recovery->sla_due_at ??= now()->addHours((int) config('nara.recovery.sla_hours', 24));
+        });
     }
 
     public function order(): BelongsTo

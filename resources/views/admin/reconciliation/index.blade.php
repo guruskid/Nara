@@ -7,6 +7,16 @@
     <div><h1 class="text-xl font-extrabold tracking-tight text-brand-950">Reconciliation</h1><p class="mt-1 text-xs text-slate-500">Every exception must be resolved with provider evidence, never by assumption.</p></div>
 </div>
 
+<div class="card mt-4 p-5">
+    <div><h2 class="text-sm font-extrabold text-brand-950">Import provider statement</h2><p class="mt-1 text-[0.68rem] text-slate-500">CSV columns: provider_reference, amount_minor, currency, status. This compares records only and never changes financial records automatically.</p></div>
+    <form method="POST" action="{{ route('admin.reconciliation.provider-statement') }}" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-end gap-2">
+        @csrf
+        <div><label class="field-label" for="provider">Provider</label><input class="input w-40" id="provider" name="provider" placeholder="monnify" required></div>
+        <div><label class="field-label" for="statement">CSV file</label><input class="input w-64" id="statement" name="statement" type="file" accept=".csv,.txt" required></div>
+        <button class="btn btn-primary btn-sm" type="submit">Import and compare</button>
+    </form>
+</div>
+
 <div class="mt-4 grid gap-4 xl:grid-cols-2">
     <div class="card overflow-hidden">
         <div class="border-b border-line px-5 py-4"><h2 class="text-sm font-extrabold text-brand-950">Orders requiring review</h2></div>
@@ -94,6 +104,17 @@
                 </tbody>
             </table>
         </div>
+    </div>
+
+    <div class="card overflow-hidden lg:col-span-2">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4"><div><h2 class="text-sm font-extrabold text-brand-950">Statement exceptions</h2><p class="mt-1 text-[0.68rem] text-slate-500">Unmatched and mismatched provider rows requiring investigation.</p></div><span class="badge badge-red">{{ number_format($exceptions->total()) }} open</span></div>
+        <div class="overflow-x-auto"><table class="table-nara"><thead><tr><th>Provider ref</th><th>Type</th><th>Amount</th><th>Order</th><th>Assigned</th><th>Details</th></tr></thead><tbody>
+            @forelse($exceptions as $exception)
+                <tr><td class="font-mono text-[0.65rem]">{{ $exception->statement_reference }}</td><td><span class="badge badge-red">{{ $exception->exception_type }}</span></td><td class="text-xs font-bold">{{ $exception->statement_amount_minor !== null && $exception->statement_currency ? \App\Support\Money::fromMinor($exception->statement_amount_minor, \App\Enums\Currency::tryFrom($exception->statement_currency) ?? \App\Enums\Currency::NGN)->format() : '—' }}</td><td>@if($exception->order)<a href="{{ route('admin.orders.show', $exception->order) }}" class="font-mono text-[0.65rem] font-bold text-brand-900 hover:underline">{{ $exception->order->public_reference }}</a>@else—@endif</td><td class="text-xs">{{ $exception->assignedTo?->email ?? 'Unassigned' }}</td><td class="max-w-sm text-[0.65rem] text-slate-600">{{ $exception->details }}</td></tr>
+            @empty
+                <tr><td colspan="6" class="py-8 text-center text-xs text-slate-500">No open statement exceptions.</td></tr>
+            @endforelse
+        </tbody></table></div><div class="p-3">{{ $exceptions->links() }}</div>
     </div>
 
     <div class="card p-5">

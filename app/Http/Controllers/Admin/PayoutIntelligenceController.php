@@ -16,11 +16,13 @@ class PayoutIntelligenceController extends Controller
     public function index(Request $request): View
     {
         $minScore = max(0, (int) $request->query('min_score', 50));
+        $orderId = $request->query('order_id');
 
         return view('admin.risk.payout-destinations', [
             'assessments' => PayoutDestinationAssessment::query()
                 ->with(['order.beneficiary', 'reviewer'])
                 ->where('risk_score', '>=', $minScore)
+                ->when($orderId !== null, fn ($query) => $query->where('payment_order_id', $orderId))
                 ->latest('id')
                 ->paginate(40)
                 ->withQueryString(),

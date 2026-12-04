@@ -18,6 +18,8 @@ final class CollectionOutcome
 
     public const UNMATCHED = 'unmatched';
 
+    public const MISROUTED = 'misrouted';
+
     public static function isSettlementEligible(string $outcome): bool
     {
         return $outcome === self::ACCEPTED;

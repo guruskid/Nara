@@ -22,6 +22,7 @@
     @endif
 </head>
 <body class="min-h-screen bg-brand-950 text-white antialiased">
+    @include('partials.preloader')
     <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div class="absolute -right-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-emerald-400/10 blur-3xl"></div>
         <div class="absolute -bottom-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-emerald-300/10 blur-3xl"></div>

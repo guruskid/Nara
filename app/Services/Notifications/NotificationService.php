@@ -168,6 +168,11 @@ final class NotificationService
         }
     }
 
+    public function emailWasSent(PaymentOrder $order, string $template): bool
+    {
+        return $this->alreadySent($order, $template, 'email');
+    }
+
     private function alreadySent(PaymentOrder $order, string $template, string $channel): bool
     {
         return NotificationLog::query()
@@ -193,7 +198,10 @@ final class NotificationService
             'settlement_failed' => "NARA: Settlement for {$order->public_reference} needs attention. Please contact support.",
             'order_expiring' => "NARA: Payment request {$order->public_reference} expires soon. Ask your payer to send before the deadline.",
             'order_expired' => "NARA: Payment request {$order->public_reference} has expired.",
+            'order_kept_alive' => "NARA: Payment request {$order->public_reference} is active again until {$data['expires_at']}.",
+            'order_expired_keep_alive' => "NARA: Payment request {$order->public_reference} expired without payment. Keep it alive from your private link if you still need it.",
             'payment_mismatch' => "NARA: A payment for {$order->public_reference} needs review.",
+            'payment_late' => "NARA: A late payment for {$order->public_reference} was received after expiry and is under manual review. No settlement has been made.",
             default => "NARA: Update for payment request {$order->public_reference}.",
         };
     }

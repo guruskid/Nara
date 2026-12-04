@@ -108,6 +108,63 @@ final class SettingService
     }
 
     /**
+     * Public announcement shown as a splash modal on the marketing site.
+     *
+     * The version is derived from the content, so editing the announcement
+     * re-shows it to visitors who dismissed the previous one.
+     *
+     * @return array{enabled: bool, eyebrow: string, title: string, body: string, lines: array<int, string>, cta_label: string, cta_url: string, tone: string, version: string}
+     */
+    public function announcement(): array
+    {
+        $eyebrow = trim((string) $this->get('announcement_eyebrow', 'NARA update'));
+        $title = trim((string) $this->get('announcement_title', ''));
+        $body = trim((string) $this->get('announcement_body', ''));
+        $ctaLabel = trim((string) $this->get('announcement_cta_label', ''));
+        $ctaUrl = $this->safeAnnouncementUrl(trim((string) $this->get('announcement_cta_url', '')));
+        $tone = (string) $this->get('announcement_tone', 'info');
+        $tone = in_array($tone, ['info', 'success', 'warning', 'critical'], true) ? $tone : 'info';
+
+        $lines = array_values(array_filter(
+            array_map('trim', preg_split('/\R+/', $body) ?: []),
+            fn (string $line): bool => $line !== '',
+        ));
+
+        return [
+            'enabled' => $this->bool('announcement_enabled', false) && $title !== '',
+            'eyebrow' => $eyebrow !== '' ? $eyebrow : 'NARA update',
+            'title' => $title,
+            'body' => $body,
+            'lines' => $lines,
+            'cta_label' => $ctaLabel,
+            'cta_url' => $ctaUrl,
+            'tone' => $tone,
+            'version' => substr(hash('sha256', implode('|', [$eyebrow, $title, $body, $ctaLabel, $ctaUrl, $tone])), 0, 16),
+        ];
+    }
+
+    /**
+     * Allow only same-origin paths and absolute http(s) links, rejecting
+     * javascript:, data: and protocol-relative URLs that could be abused.
+     */
+    private function safeAnnouncementUrl(string $url): string
+    {
+        if ($url === '') {
+            return '';
+        }
+
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+            return $url;
+        }
+
+        if (preg_match('#^https?://#i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL) !== false) {
+            return $url;
+        }
+
+        return '';
+    }
+
+    /**
      * @return array<int, int>
      */
     public function expiryOptions(): array
@@ -134,6 +191,58 @@ final class SettingService
         return in_array($minutes, $this->expiryOptions(), true) ? $minutes : $this->expiryOptions()[0];
     }
 
+    public function expiryGraceMinutes(): int
+    {
+        $default = max(1, (int) config('nara.expiry.archive_grace_minutes', 10080));
+
+        $minutes = $this->int('expired_order_grace_minutes', $default);
+
+        if ($minutes === $default && $this->get('expired_order_grace_days') !== null) {
+            $minutes = $this->int('expired_order_grace_days', (int) config('nara.expiry.archive_grace_days', 7)) * 1440;
+        }
+
+        return max(1, min(525600, $minutes));
+    }
+
+    public function expiryGraceDays(): int
+    {
+        return max(1, (int) ceil($this->expiryGraceMinutes() / 1440));
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function keepAliveOptions(): array
+    {
+        $configured = $this->array('keep_alive_options_hours', (array) config('nara.expiry.keep_alive_hours', [24, 72, 168]));
+        $options = [];
+
+        foreach ($configured as $hours) {
+            if (is_numeric($hours) && (int) $hours >= 1 && (int) $hours <= 720) {
+                $options[] = (int) $hours;
+            }
+        }
+
+        $options = array_values(array_unique($options));
+        sort($options);
+
+        return $options !== [] ? $options : [24, 72, 168];
+    }
+
+    public function maxExtensionDays(): int
+    {
+        $default = max(1, (int) config('nara.expiry.max_extension_days', 30));
+
+        return min(365, max(1, $this->int('max_extension_days', $default)));
+    }
+
+    public function maxExtensions(): int
+    {
+        $default = max(1, (int) config('nara.expiry.max_extensions', 4));
+
+        return min(20, max(1, $this->int('max_extensions', $default)));
+    }
+
     public function maintenanceMode(): bool
     {
         return $this->bool('maintenance_mode', false);
@@ -146,7 +255,7 @@ final class SettingService
 
     public function beneficiaryKycThreshold(Currency $currency): int
     {
-        $default = (int) config('compliance.beneficiary_kyc.thresholds_minor.default', 50000000);
+        $default = (int) config('compliance.beneficiary_kyc.thresholds_minor.default', 5000000);
 
         return $this->int(
             'beneficiary_kyc_threshold_'.$currency->value.'_minor',

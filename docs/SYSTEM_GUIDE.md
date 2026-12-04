@@ -366,7 +366,7 @@ KYC is required when:
 - the reverification interval has elapsed
 - sanctions screening requires review
 
-Default KYC threshold: **NGN 500,000**.
+Default KYC threshold: **NGN 50,000**.
 
 ## KYC link
 
@@ -559,20 +559,20 @@ Default commission:
 
 | Currency | Commission |
 |---|---:|
-| NGN | 100 basis points (1%) |
+| NGN | 200 basis points (2%), capped at ₦5,000 |
 | USD | 150 basis points (1.5%) |
 
 Commission can also have a fixed component, minimum and maximum. These are configurable.
 
 ## Example
 
-For a ₦100,000 NGN collection at 1% commission:
+For a ₦100,000 NGN collection at 2% commission:
 
 ```text
 Collection:        ₦100,000
-Commission:        ₦1,000
+Commission:        ₦2,000
 Provider fee:      ₦0 (default)
-Net settlement:    ₦99,000
+Net settlement:    ₦98,000
 ```
 
 ## Settlement
@@ -600,7 +600,7 @@ Default NGN limits:
 | Review flag | ₦2,000,000 |
 | Compliance hold | ₦10,000,000 |
 | Dual approval | ₦5,000,000 |
-| KYC threshold | ₦500,000 |
+| KYC threshold | ₦50,000 |
 | Creator daily limit | ₦20,000,000 |
 | Creator 30-day limit | ₦100,000,000 |
 | Beneficiary daily limit | ₦20,000,000 |
@@ -1524,7 +1524,7 @@ It detects, blocks, preserves evidence, reports and cooperates.
 | Review flag | ₦2,000,000 |
 | Compliance hold | ₦10,000,000 |
 | Dual approval | ₦5,000,000 |
-| KYC threshold | ₦500,000 |
+| KYC threshold | ₦50,000 |
 | KYC reverification | 365 days |
 | Creator daily limit | ₦20,000,000 |
 | Creator 30-day limit | ₦100,000,000 |

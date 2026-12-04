@@ -62,7 +62,7 @@ enum OrderStatus: string
             self::Paid => [self::Processing, self::Settled, self::RequiresReview],
             self::Processing => [self::Settled, self::RequiresReview, self::Failed],
             self::RequiresReview => [self::Paid, self::Processing, self::Settled, self::Cancelled, self::Failed],
-            self::Expired => [self::Paid, self::Cancelled, self::Failed, self::RequiresReview],
+            self::Expired => [self::AwaitingPayment, self::Paid, self::Cancelled, self::Failed, self::RequiresReview],
             self::Cancelled => [self::Paid, self::RequiresReview],
             self::Failed => [self::Paid, self::RequiresReview],
             self::Settled => [self::RequiresReview],

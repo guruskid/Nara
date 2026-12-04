@@ -2,11 +2,12 @@
 
 namespace App\Services\Settlements;
 
-use App\Enums\Currency;
 use App\Enums\CommissionType;
+use App\Enums\Currency;
 use App\Models\Commission;
 use App\Models\CommissionRule;
 use App\Models\PaymentOrder;
+use App\Services\Payments\ProviderPricingService;
 use App\Support\CommissionBreakdown;
 use App\Support\CommissionEngine;
 use App\Support\Money;
@@ -16,6 +17,7 @@ final class CommissionService
     public function __construct(
         private readonly CommissionEngine $engine,
         private readonly LedgerService $ledger,
+        private readonly ProviderPricingService $providerPricing,
     ) {}
 
     public function calculateForOrder(PaymentOrder $order, Money $gross, ?Money $providerFee = null): CommissionBreakdown
@@ -45,6 +47,10 @@ final class CommissionService
             $rule,
             $order->collection_currency,
         );
+
+        if ($providerFee === null && $gross->currency === Currency::NGN) {
+            $providerFee = $this->providerPricing->collectionFee($order->payment_provider, $gross);
+        }
 
         if ($providerFee === null) {
             return $breakdown;

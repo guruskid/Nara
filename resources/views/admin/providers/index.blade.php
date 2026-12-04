@@ -36,7 +36,7 @@
 
             @if($providerHealth && $providerHealth['failed'])
                 <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[0.68rem] text-amber-900">
-                    <p><strong>Outbound health:</strong> {{ $providerHealth['failures'] }} recent failure(s){{ $providerHealth['open_until'] ? ', paused until '.$providerHealth['open_until'] : '' }}.</p>
+                    <p><strong>Outbound health:</strong> {{ $providerHealth['failures'] }} recent failure(s){{ $providerHealth['open_until'] ? ', paused until '.$providerHealth['open_until'] : '' }}{{ $providerHealth['latency_ms'] ? ' · last response '.$providerHealth['latency_ms'].'ms' : '' }}.</p>
                     @if($providerHealth['last_error'])
                         <p class="mt-1 break-all font-mono text-[0.62rem]">{{ $providerHealth['last_error'] }}</p>
                     @endif
@@ -45,6 +45,10 @@
                         <button class="btn btn-secondary btn-sm" type="submit">Clear health state</button>
                     </form>
                 </div>
+            @endif
+
+            @if($providerHealth && ! $providerHealth['failed'])
+                <p class="mt-2 text-[0.68rem] text-slate-500">Last response: {{ $providerHealth['latency_ms'] ? $providerHealth['latency_ms'].'ms' : 'No probe yet' }}</p>
             @endif
 
             <div class="mt-3 flex flex-wrap gap-1.5">

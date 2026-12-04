@@ -57,8 +57,13 @@ class SettingsController extends Controller
             $value = match ($definition['type']) {
                 'boolean' => (bool) ($submitted[$key] ?? false),
                 'integer' => (int) ($raw ?? $definition['default'] ?? 0),
-                'array' => $key === 'expiry_options_minutes'
-                    ? collect(explode(',', (string) $raw))->map(fn ($item) => (int) trim($item))->filter(fn ($item) => $item >= 5)->values()->all()
+                'array' => in_array($key, ['expiry_options_minutes', 'keep_alive_options_hours'], true)
+                    ? collect(explode(',', (string) $raw))
+                        ->map(fn ($item) => (int) trim($item))
+                        ->filter(fn ($item) => $key === 'expiry_options_minutes' ? $item >= 5 : $item >= 1)
+                        ->unique()
+                        ->values()
+                        ->all()
                     : ($key === 'enabled_collection_currencies'
                         ? collect(explode(',', strtoupper((string) $raw)))->map(fn ($item) => trim($item))->filter(fn ($item) => Currency::tryFrom($item) !== null)->unique()->values()->all()
                         : collect(explode(',', (string) $raw))->map(fn ($item) => trim($item))->filter()->values()->all()),
@@ -116,7 +121,7 @@ class SettingsController extends Controller
     }
 
     /**
-     * @return array<int, array{key: string, label: string, group: string, type: string, description?: string, default?: mixed, public?: bool}>
+     * @return array<int, array{key: string, label: string, group: string, type: string, description?: string, default?: mixed, public?: bool, options?: array<string, string>}>
      */
     private function definitions(): array
     {
@@ -125,6 +130,13 @@ class SettingsController extends Controller
             ['key' => 'support_phone', 'label' => 'Support phone', 'group' => 'general', 'type' => 'string', 'default' => ''],
             ['key' => 'maintenance_mode', 'label' => 'Pause new payment requests', 'group' => 'general', 'type' => 'boolean', 'default' => false],
             ['key' => 'coming_soon_enabled', 'label' => 'Launch lockdown (coming soon for everyone)', 'group' => 'general', 'type' => 'boolean', 'default' => false, 'description' => 'Renders the coming-soon page in place on all public pages, payment links and the developer portal, and returns 503 for APIs. Admin, webhooks and health checks remain available.'],
+            ['key' => 'announcement_enabled', 'label' => 'Show announcement splash modal', 'group' => 'announcement', 'type' => 'boolean', 'default' => false, 'description' => 'Shows a one-time pop-up to public visitors until they dismiss it. Editing the content shows it again to everyone.'],
+            ['key' => 'announcement_eyebrow', 'label' => 'Eyebrow / label', 'group' => 'announcement', 'type' => 'string', 'default' => 'NARA update', 'description' => 'Small label above the headline, for example “New feature” or “Service update”.'],
+            ['key' => 'announcement_title', 'label' => 'Headline', 'group' => 'announcement', 'type' => 'string', 'default' => '', 'description' => 'The large title in the modal. Required to display the modal.'],
+            ['key' => 'announcement_body', 'label' => 'Message', 'group' => 'announcement', 'type' => 'text', 'default' => '', 'description' => 'Plain text. Each new line becomes a paragraph. Keep it short and useful.'],
+            ['key' => 'announcement_cta_label', 'label' => 'Button label', 'group' => 'announcement', 'type' => 'string', 'default' => '', 'description' => 'Optional. Shown only when a button URL is also set.'],
+            ['key' => 'announcement_cta_url', 'label' => 'Button URL', 'group' => 'announcement', 'type' => 'string', 'default' => '', 'description' => 'Optional. Use a site path like /pricing or a full https:// link. Unsafe URLs are ignored.'],
+            ['key' => 'announcement_tone', 'label' => 'Accent tone', 'group' => 'announcement', 'type' => 'select', 'default' => 'info', 'options' => ['info' => 'Brand green', 'success' => 'Success', 'warning' => 'Warning', 'critical' => 'Critical'], 'description' => 'Controls the colour accent and icon of the modal.'],
             ['key' => 'usd_collections_enabled', 'label' => 'Enable USD collections', 'group' => 'general', 'type' => 'boolean', 'default' => false, 'description' => 'Only enable after the provider approves the USD corridor.'],
             ['key' => 'african_collections_enabled', 'label' => 'Enable African collection currencies', 'group' => 'general', 'type' => 'boolean', 'default' => true, 'description' => 'Enables all non-NGN African currencies in the enabled list when the provider supports them.'],
             ['key' => 'enabled_collection_currencies', 'label' => 'Enabled collection currencies (ISO codes)', 'group' => 'general', 'type' => 'array', 'default' => ['NGN'], 'description' => 'Comma-separated ISO codes. Provider support is checked independently.'],
@@ -134,6 +146,10 @@ class SettingsController extends Controller
             ['key' => 'max_amount_USD_minor', 'label' => 'USD maximum (cents)', 'group' => 'limits', 'type' => 'integer', 'default' => 1000000],
             ['key' => 'default_expiry_minutes', 'label' => 'Default expiry minutes', 'group' => 'expiry', 'type' => 'integer', 'default' => 60],
             ['key' => 'expiry_options_minutes', 'label' => 'Allowed expiry options (minutes, comma separated)', 'group' => 'expiry', 'type' => 'array', 'default' => [15, 30, 60, 360, 1440]],
+            ['key' => 'expired_order_grace_minutes', 'label' => 'Grace minutes before archiving an expired request', 'group' => 'expiry', 'type' => 'integer', 'default' => 10080, 'description' => 'After an unpaid request expires, the creator receives a keep-alive email. If no action is taken within this grace period, the request is archived and its account stays closed. Use 20 for a 20-minute window.'],
+            ['key' => 'keep_alive_options_hours', 'label' => 'Keep-alive durations (hours, comma separated)', 'group' => 'expiry', 'type' => 'array', 'default' => [24, 72, 168], 'description' => 'Durations the creator may choose when approving a keep-alive.'],
+            ['key' => 'max_extension_days', 'label' => 'Maximum keep-alive horizon (days from today)', 'group' => 'expiry', 'type' => 'integer', 'default' => 30, 'description' => 'No extension may push the expiry beyond this many days from today.'],
+            ['key' => 'max_extensions', 'label' => 'Maximum keep-alive extensions per request', 'group' => 'expiry', 'type' => 'integer', 'default' => 4, 'description' => 'After this many extensions, the creator must create a new request.'],
             ['key' => 'active_payment_provider', 'label' => 'Default provider', 'group' => 'providers', 'type' => 'string', 'default' => 'sandbox'],
             ['key' => 'collection_provider', 'label' => 'NGN collection provider', 'group' => 'providers', 'type' => 'string', 'default' => ''],
             ['key' => 'collection_provider_USD', 'label' => 'USD collection provider', 'group' => 'providers', 'type' => 'string', 'default' => ''],
@@ -144,7 +160,7 @@ class SettingsController extends Controller
             ['key' => 'sms_notifications_enabled', 'label' => 'SMS notifications', 'group' => 'notifications', 'type' => 'boolean', 'default' => false],
             ['key' => 'whatsapp_notifications_enabled', 'label' => 'WhatsApp notifications', 'group' => 'notifications', 'type' => 'boolean', 'default' => false],
             ['key' => 'manual_review_threshold_minor', 'label' => 'Manual review threshold (NGN minor)', 'group' => 'risk', 'type' => 'integer', 'default' => 200000000],
-            ['key' => 'beneficiary_kyc_threshold_NGN_minor', 'label' => 'Beneficiary KYC threshold — NGN (kobo)', 'group' => 'risk', 'type' => 'integer', 'default' => 50000000],
+            ['key' => 'beneficiary_kyc_threshold_NGN_minor', 'label' => 'Beneficiary KYC threshold — NGN (kobo)', 'group' => 'risk', 'type' => 'integer', 'default' => 5000000],
             ['key' => 'beneficiary_kyc_threshold_USD_minor', 'label' => 'Beneficiary KYC threshold — USD (cents)', 'group' => 'risk', 'type' => 'integer', 'default' => 50000],
             ['key' => 'beneficiary_kyc_mandatory', 'label' => 'Require beneficiary KYC regardless of amount', 'group' => 'risk', 'type' => 'boolean', 'default' => false],
             ['key' => 'beneficiary_kyc_token_expiry_hours', 'label' => 'KYC invitation expiry (hours)', 'group' => 'risk', 'type' => 'integer', 'default' => 72],

@@ -61,12 +61,31 @@ return [
 
     'default_expiry_minutes' => (int) env('NARA_DEFAULT_EXPIRY_MINUTES', 60),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Expired request lifecycle
+    |--------------------------------------------------------------------------
+    |
+    | Unpaid requests are never deleted outright. After expiry the creator can
+    | keep the request alive; otherwise it is archived after the grace period.
+    | Virtual account numbers are permanently retired and never reissued.
+    |
+    */
+    'expiry' => [
+        'archive_grace_days' => (int) env('NARA_EXPIRY_GRACE_DAYS', 7),
+        'archive_grace_minutes' => (int) env('NARA_EXPIRY_GRACE_MINUTES', 10080),
+        'keep_alive_hours' => [24, 72, 168],
+        'max_extension_days' => (int) env('NARA_EXPIRY_MAX_EXTENSION_DAYS', 30),
+        'max_extensions' => (int) env('NARA_EXPIRY_MAX_EXTENSIONS', 4),
+    ],
+
     'commission' => [
         'NGN' => [
-            'percentage_basis_points' => (int) env('NARA_NGN_COMMISSION_BPS', 100),
+            'percentage_basis_points' => (int) env('NARA_NGN_COMMISSION_BPS', 200),
             'fixed_minor' => (int) env('NARA_NGN_COMMISSION_FIXED_MINOR', 0),
             'minimum_minor' => (int) env('NARA_NGN_COMMISSION_MIN_MINOR', 0),
-            'maximum_minor' => env('NARA_NGN_COMMISSION_MAX_MINOR'),
+            // NARA revenue is separate from provider costs and capped at ₦2,000.
+            'maximum_minor' => (int) env('NARA_NGN_COMMISSION_MAX_MINOR', 500000),
             'provider_fee_basis_points' => (int) env('NARA_NGN_PROVIDER_FEE_BPS', 0),
         ],
         'USD' => [
@@ -78,13 +97,47 @@ return [
         ],
     ],
 
+    // Provider costs are pass-through costs, never NARA revenue. These
+    // estimates are used only when the corresponding live provider is enabled.
+    'provider_pricing' => [
+        'collection' => [
+            'sandbox' => [],
+            'monnify' => [
+                'default_method' => 'bank_transfer',
+                'bank_transfer' => ['basis_points' => 150, 'maximum_minor' => 200000],
+                'card' => ['basis_points' => 150, 'maximum_minor' => 200000],
+            ],
+            'flutterwave' => [
+                'default_method' => 'bank_transfer',
+                'bank_transfer' => ['basis_points' => 200],
+                'card' => ['basis_points' => 200],
+            ],
+            'fincra' => [
+                'default_method' => 'virtual_account',
+                'bank_transfer' => ['basis_points' => 150, 'maximum_minor' => 200000],
+                'virtual_account' => ['basis_points' => 100, 'maximum_minor' => 30000],
+                'card' => ['basis_points' => 200],
+            ],
+            'squadco' => [
+                'default_method' => 'virtual_account',
+                'virtual_account' => ['basis_points' => 25, 'maximum_minor' => 100000],
+            ],
+        ],
+    ],
+
     'payout' => [
         'max_attempts' => (int) env('NARA_PAYOUT_MAX_ATTEMPTS', 5),
         'retry_backoff_minutes' => [5, 15, 60, 240, 720],
         'status_check_delay_seconds' => (int) env('NARA_PAYOUT_STATUS_DELAY', 60),
     ],
 
+    'recovery' => [
+        'sla_hours' => (int) env('NARA_RECOVERY_SLA_HOURS', 24),
+        'stale_alert_repeat_hours' => (int) env('NARA_RECOVERY_STALE_ALERT_REPEAT_HOURS', 12),
+    ],
+
     'security' => [
+        'require_admin_mfa' => (bool) env('NARA_REQUIRE_ADMIN_MFA', env('APP_ENV') === 'production'),
         'order_token_bytes' => 48,
         'rate_limits' => [
             'create_order' => env('NARA_RATE_LIMIT_CREATE', '10,1'),

@@ -5,6 +5,7 @@ namespace App\Services\Conversions;
 use App\Enums\Currency;
 use App\Services\Payments\DTO\QuoteRequest;
 use App\Services\Payments\PaymentProviderManager;
+use App\Services\Payments\ProviderPricingService;
 use App\Services\SettingService;
 use App\Support\CommissionEngine;
 use App\Support\Money;
@@ -14,6 +15,7 @@ final class PricingPreviewService
 {
     public function __construct(
         private readonly PaymentProviderManager $providers,
+        private readonly ProviderPricingService $providerPricing,
         private readonly CommissionEngine $commission,
         private readonly SettingService $settings,
     ) {}
@@ -49,7 +51,8 @@ final class PricingPreviewService
         if ($collectionCurrency === Currency::NGN) {
             $gross = $amount;
             $breakdown = $this->commission->calculate($settlementCurrency, $gross, $rule, $collectionCurrency);
-            $providerFee = $breakdown->providerFee;
+            $provider = $this->providers->forCollection($collectionCurrency);
+            $providerFee = $this->providerPricing->collectionFee($provider->slug(), $gross) ?? $breakdown->providerFee;
         } else {
             $provider = $this->providers->forConversion();
             $quote = $provider->getQuote(new QuoteRequest(

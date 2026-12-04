@@ -12,6 +12,7 @@ use App\Models\CollectionAttempt;
 use App\Models\PaymentOrder;
 use App\Models\PaymentRecovery;
 use App\Models\ProviderTransaction;
+use App\Models\VirtualAccount;
 use App\Models\WebhookEvent;
 use App\Services\Orders\OrderEventRecorder;
 use App\Services\Payments\DTO\ProviderWebhookEvent;
@@ -38,6 +39,16 @@ final class CollectionService
         }
 
         $order = $this->findOrder($event);
+        $receivingAccount = $this->resolveReceivingAccount($event, $webhook->provider, $order);
+        $misrouteReason = $this->misrouteReason($order, $receivingAccount);
+
+        if ($misrouteReason !== null) {
+            return $this->recordMisrouted($event, $webhook, $order, $receivingAccount, $misrouteReason);
+        }
+
+        if ($order === null && $receivingAccount !== null) {
+            $order = $receivingAccount->order;
+        }
 
         if ($order === null) {
             return DB::transaction(function () use ($event, $webhook): string {
@@ -115,18 +126,22 @@ final class CollectionService
             }
 
             if ($event->currency !== $locked->collection_currency) {
+                $received = Money::fromMinor((int) $event->amountMinor, $event->currency);
                 $attempt->update([
                     'status' => 'mismatch',
                     'failure_reason' => 'Payment currency did not match the requested currency.',
                 ]);
 
+                $this->recordRecovery($locked, $received, $event, $webhook->provider, 'Payment currency did not match the requested currency.');
                 $this->markForReview($locked, 'Payment currency mismatch.');
 
                 return CollectionOutcome::MISMATCH;
             }
 
             if ($this->alreadyCollected($locked, $event)) {
+                $received = Money::fromMinor((int) $event->amountMinor, $event->currency);
                 $attempt->update(['status' => 'duplicate', 'failure_reason' => 'Payment already recorded.']);
+                $this->recordRecovery($locked, $received, $event, $webhook->provider, 'A duplicate payment was received for an already-paid order.');
 
                 return CollectionOutcome::DUPLICATE;
             }
@@ -153,6 +168,7 @@ final class CollectionService
                         ),
                     ]);
 
+                    $this->recordRecovery($locked, $received, $event, $webhook->provider, 'Payment amount did not match the requested amount.');
                     $this->recordExceptionCollection($locked, $received, $event, $webhook->provider, CollectionStatus::Mismatch, 'Payment amount did not match the requested amount.');
                     $this->markForReview($locked, 'Payment amount does not match the requested amount.');
                     $this->events->record($locked, 'payment.mismatch', 'Payment received with a different amount; manual review required.', 'system', null, [
@@ -172,6 +188,7 @@ final class CollectionService
                     'failure_reason' => 'Payment arrived after the payment request expired.',
                 ]);
 
+                $this->recordRecovery($locked, $received, $event, $webhook->provider, 'Payment arrived after the payment request expired.');
                 $this->recordExceptionCollection($locked, $received, $event, $webhook->provider, CollectionStatus::Late, 'Payment arrived after the request expired.');
                 $this->markForReview($locked, 'Late payment received after expiry.');
                 $this->events->record($locked, 'payment.late', 'Late payment recorded after expiry; manual reconciliation required.', 'system', null, [
@@ -179,7 +196,7 @@ final class CollectionService
                     'expired_at' => $locked->payment_expires_at->toIso8601String(),
                 ]);
 
-                event(new PaymentMismatchDetected($locked, $received));
+                event(new PaymentMismatchDetected($locked, $received, 'late'));
 
                 return CollectionOutcome::LATE;
             }
@@ -190,6 +207,7 @@ final class CollectionService
                     'failure_reason' => 'Payment received for a closed order.',
                 ]);
 
+                $this->recordRecovery($locked, $received, $event, $webhook->provider, 'Payment received for a closed order.');
                 $this->recordExceptionCollection($locked, $received, $event, $webhook->provider, CollectionStatus::Mismatch, 'Payment received for a closed order.');
                 $this->markForReview($locked, 'Payment received for a closed order.');
                 $this->events->record($locked, 'payment.closed_order', 'Payment recorded for a closed order; manual review required.', 'system', null, [
@@ -200,7 +218,9 @@ final class CollectionService
             }
 
             if (in_array($locked->status, [OrderStatus::Paid, OrderStatus::Processing, OrderStatus::Settled], true)) {
+                $received = Money::fromMinor((int) $event->amountMinor, $event->currency);
                 $attempt->update(['status' => 'duplicate', 'failure_reason' => 'Order already paid.']);
+                $this->recordRecovery($locked, $received, $event, $webhook->provider, 'Payment received for an order that is already paid or settled.');
 
                 return CollectionOutcome::DUPLICATE;
             }
@@ -267,6 +287,11 @@ final class CollectionService
                 $admin,
                 $note,
             );
+
+            CollectionAttempt::query()
+                ->where('payment_order_id', $locked->id)
+                ->whereIn('status', ['unmatched', 'mismatch', 'late', 'failed', 'review', 'misrouted'])
+                ->update(['status' => 'resolved']);
 
             return $locked->refresh();
         });
@@ -387,6 +412,195 @@ final class CollectionService
         event(new PaymentReceived($riskOrder->refresh(), $collection));
     }
 
+    /**
+     * Resolve the NARA virtual account that actually received the money.
+     *
+     * Webhooks may not include an order reference, and a provider can recycle
+     * a retired account number for another merchant. Resolving the receiving
+     * account lets NARA refuse to credit the wrong request.
+     */
+    private function resolveReceivingAccount(ProviderWebhookEvent $event, string $provider, ?PaymentOrder $order): ?VirtualAccount
+    {
+        $raw = $event->raw;
+
+        if (isset($raw['receiving_account_fingerprint']) && is_string($raw['receiving_account_fingerprint'])) {
+            $account = VirtualAccount::query()
+                ->where('provider', $provider)
+                ->where('account_number_fingerprint', $raw['receiving_account_fingerprint'])
+                ->latest('id')
+                ->first();
+
+            if ($account !== null) {
+                return $account;
+            }
+        }
+
+        $accountNumber = trim((string) (
+            $raw['account_number']
+            ?? $raw['accountNumber']
+            ?? $raw['destination_account']
+            ?? $raw['destinationAccount']
+            ?? ''
+        ));
+
+        if ($accountNumber === '' || $accountNumber === '***') {
+            return null;
+        }
+
+        $currency = $event->currency?->value ?? $order?->collection_currency->value;
+
+        if ($currency === null) {
+            return null;
+        }
+
+        $fingerprint = VirtualAccount::fingerprintFor($provider, $currency, $accountNumber);
+
+        $account = VirtualAccount::query()
+            ->where('provider', $provider)
+            ->where('account_number_fingerprint', $fingerprint)
+            ->latest('id')
+            ->first();
+
+        if ($account !== null) {
+            return $account;
+        }
+
+        $bankCode = trim((string) ($raw['bank_code'] ?? $raw['bankCode'] ?? ''));
+
+        if ($bankCode === '') {
+            return null;
+        }
+
+        $legacyHash = hash('sha256', implode('|', [$provider, $bankCode, $currency, $accountNumber]));
+
+        return VirtualAccount::query()
+            ->where('provider', $provider)
+            ->where('account_number_hash', $legacyHash)
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * Explain why a payment must not be credited to the referenced order.
+     */
+    private function misrouteReason(?PaymentOrder $order, ?VirtualAccount $account): ?string
+    {
+        if ($account === null) {
+            return null;
+        }
+
+        $isClosed = $account->isRetired() || $account->status === 'expired';
+
+        if ($isClosed) {
+            if ($order !== null && $order->id === $account->payment_order_id) {
+                return null;
+            }
+
+            return 'Payment landed in a closed temporary account. That account number is permanently retired and is never credited to another request.';
+        }
+
+        if ($order !== null && $order->id !== $account->payment_order_id) {
+            return 'Payment reference did not match the receiving account. The collection was held for review instead of crediting the referenced request.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Hold a misrouted collection in suspense without crediting any order.
+     */
+    private function recordMisrouted(
+        ProviderWebhookEvent $event,
+        WebhookEvent $webhook,
+        ?PaymentOrder $referencedOrder,
+        VirtualAccount $receivingAccount,
+        string $reason,
+    ): string {
+        return DB::transaction(function () use ($event, $webhook, $referencedOrder, $receivingAccount, $reason): string {
+            $providerTransactionId = (string) ($event->providerTransactionId ?? $event->providerReference ?? $event->orderReference);
+            $accountOrder = $receivingAccount->order;
+
+            CollectionAttempt::create([
+                'payment_order_id' => $referencedOrder?->id ?? $receivingAccount->payment_order_id,
+                'provider' => $webhook->provider,
+                'provider_reference' => $providerTransactionId,
+                'amount_minor' => $event->amountMinor,
+                'currency' => $event->currency?->value,
+                'status' => 'misrouted',
+                'failure_reason' => $reason,
+                'payload' => array_merge($event->raw, [
+                    'referenced_order_reference' => $event->orderReference,
+                    'receiving_account_last4' => substr($receivingAccount->accountNumber(), -4),
+                    'receiving_account_order_reference' => $accountOrder?->public_reference,
+                ]),
+            ]);
+
+            PaymentRecovery::query()->firstOrCreate(
+                [
+                    'provider' => $webhook->provider,
+                    'provider_transaction_id' => $providerTransactionId,
+                ],
+                [
+                    'payment_order_id' => $receivingAccount->payment_order_id,
+                    'provider_reference' => $event->providerReference,
+                    'order_reference' => $event->orderReference,
+                    'amount_minor' => (int) ($event->amountMinor ?? 0),
+                    'currency' => $event->currency?->value,
+                    'receiving_account' => $receivingAccount->accountNumber(),
+                    'status' => 'unmatched',
+                    'reason' => $reason,
+                    'payload' => array_merge($event->raw, [
+                        'misrouted' => true,
+                        'referenced_order_id' => $referencedOrder?->id,
+                        'referenced_order_reference' => $event->orderReference,
+                        'receiving_account_order_id' => $receivingAccount->payment_order_id,
+                        'receiving_account_order_reference' => $accountOrder?->public_reference,
+                    ]),
+                ],
+            );
+
+            if ($event->amountMinor !== null && $event->amountMinor > 0 && $event->currency !== null) {
+                $this->ledger->unmatchedCollection(
+                    $webhook->provider,
+                    $providerTransactionId,
+                    Money::fromMinor((int) $event->amountMinor, $event->currency),
+                    [
+                        'misrouted' => true,
+                        'provider_reference' => $event->providerReference,
+                        'referenced_order_reference' => $event->orderReference,
+                        'receiving_account_order_reference' => $accountOrder?->public_reference,
+                        'reason' => $reason,
+                    ],
+                );
+            }
+
+            $metadata = [
+                'amount' => $event->amountMinor,
+                'currency' => $event->currency?->value,
+                'receiving_account_last4' => substr($receivingAccount->accountNumber(), -4),
+                'receiving_account_order_reference' => $accountOrder?->public_reference,
+                'referenced_order_reference' => $event->orderReference,
+            ];
+
+            if ($referencedOrder !== null) {
+                $this->events->record($referencedOrder, 'payment.misrouted', $reason, 'system', null, $metadata);
+            }
+
+            if ($accountOrder !== null && $accountOrder->id !== $referencedOrder?->id) {
+                $this->events->record($accountOrder, 'payment.misrouted', $reason, 'system', null, $metadata);
+            }
+
+            Log::warning('Misrouted provider collection held in suspense', [
+                'provider' => $webhook->provider,
+                'provider_transaction_id' => $providerTransactionId,
+                'referenced_order_reference' => $event->orderReference,
+                'receiving_account_order_reference' => $accountOrder?->public_reference,
+            ]);
+
+            return CollectionOutcome::MISROUTED;
+        });
+    }
+
     private function findOrder(ProviderWebhookEvent $event): ?PaymentOrder
     {
         if ($event->orderReference === '') {
@@ -431,6 +645,39 @@ final class CollectionService
 
         $this->events->record($order, 'payment.exception', $reason, 'system', null, [
             'previous_status' => $previousStatus->value,
+        ]);
+    }
+
+    private function recordRecovery(
+        PaymentOrder $order,
+        Money $received,
+        ProviderWebhookEvent $event,
+        string $provider,
+        string $reason,
+    ): void {
+        $providerTransactionId = (string) ($event->providerTransactionId ?? $event->providerReference ?? $event->orderReference);
+
+        PaymentRecovery::query()->firstOrCreate(
+            [
+                'provider' => $provider,
+                'provider_transaction_id' => $providerTransactionId,
+            ],
+            [
+                'payment_order_id' => $order->id,
+                'provider_reference' => $event->providerReference,
+                'order_reference' => $order->public_reference,
+                'amount_minor' => $received->minor,
+                'currency' => $received->currency->value,
+                'status' => 'unmatched',
+                'reason' => $reason,
+                'payload' => $event->raw,
+            ],
+        );
+
+        $this->ledger->unmatchedCollection($provider, $providerTransactionId, $received, [
+            'payment_order_id' => $order->id,
+            'order_reference' => $order->public_reference,
+            'reason' => $reason,
         ]);
     }
 }

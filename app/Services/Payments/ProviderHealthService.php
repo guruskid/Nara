@@ -23,6 +23,8 @@ final class ProviderHealthService
 
     private const ALERT_KEY = 'nara.provider.health.alerted.';
 
+    private const LATENCY_KEY = 'nara.provider.health.latency.';
+
     public function failureThreshold(): int
     {
         return max(1, (int) config('payments.health.failure_threshold', 5));
@@ -88,12 +90,16 @@ final class ProviderHealthService
         }
     }
 
-    public function recordSuccess(string $slug): void
+    public function recordSuccess(string $slug, ?int $latencyMs = null): void
     {
         Cache::forget(self::FAILURE_KEY.$slug);
         Cache::forget(self::OPEN_KEY.$slug);
         Cache::forget(self::ERROR_KEY.$slug);
         Cache::forget(self::ALERT_KEY.$slug);
+
+        if ($latencyMs !== null) {
+            Cache::put(self::LATENCY_KEY.$slug, max(0, $latencyMs), now()->addHours(24));
+        }
     }
 
     public function recordFailure(string $slug, string $reason): void
@@ -139,6 +145,7 @@ final class ProviderHealthService
                 'open_until' => $this->openUntil($slug)?->toDateTimeString(),
                 'failures' => $this->failureCount($slug),
                 'last_error' => $this->lastError($slug),
+                'latency_ms' => (int) Cache::get(self::LATENCY_KEY.$slug, 0),
             ];
         }
 

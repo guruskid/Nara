@@ -11,6 +11,7 @@ use App\Models\VirtualAccount;
 use App\Services\Admin\EmergencyControlService;
 use App\Services\Beneficiaries\BeneficiaryService;
 use App\Services\Conversions\PricingService;
+use App\Services\Notifications\NotificationService;
 use App\Services\Payments\PaymentProviderManager;
 use App\Services\Payments\VirtualAccountService;
 use App\Services\Risk\EmailDomainIntelligenceService;
@@ -28,6 +29,7 @@ final class OrderService
 {
     public function __construct(
         private readonly SettingService $settings,
+        private readonly NotificationService $notifications,
         private readonly BeneficiaryService $beneficiaries,
         private readonly PricingService $pricing,
         private readonly PaymentProviderManager $providers,
@@ -91,6 +93,12 @@ final class OrderService
 
         if (app(EmergencyControlService::class)->enabled('pause_new_orders')) {
             throw ValidationException::withMessages(['amount' => 'New payment requests are temporarily paused. Please try again later.']);
+        }
+
+        if (app(EmergencyControlService::class)->enabled('pause_currency_'.$collectionCurrency->value)) {
+            throw ValidationException::withMessages([
+                'collection_currency' => $collectionCurrency->value.' collections are temporarily paused. Please choose another supported currency or try again later.',
+            ]);
         }
 
         $isOpenAmount = blank($data['amount'] ?? null);
@@ -301,26 +309,7 @@ final class OrderService
                 'cancellation_reason' => $reason,
             ]);
 
-            $locked->virtualAccounts->each(function (VirtualAccount $account): void {
-                if ($account->status !== 'active') {
-                    return;
-                }
-
-                try {
-                    $provider = $this->providers->driver($account->provider);
-
-                    if ($provider->capabilities()->supports(ProviderCapability::ExpireVirtualAccount)) {
-                        $provider->expireVirtualAccount($account);
-                    }
-                } catch (\Throwable $exception) {
-                    Log::warning('Unable to expire virtual account at provider', [
-                        'virtual_account_id' => $account->id,
-                        'message' => $exception->getMessage(),
-                    ]);
-                }
-
-                $account->update(['status' => 'expired', 'expired_at' => now()]);
-            });
+            $this->retireVirtualAccounts($locked, 'order_cancelled');
 
             $this->events->record($locked, 'order.cancelled', $reason, 'creator');
 
@@ -340,11 +329,136 @@ final class OrderService
 
             $locked->update(['status' => OrderStatus::Expired->value]);
 
-            $locked->virtualAccounts->each(function (VirtualAccount $account): void {
-                if ($account->status !== 'active') {
-                    return;
-                }
+            $this->events->record($locked, 'order.expired', 'Payment request expired without a confirmed payment.');
 
+            return true;
+        });
+    }
+
+    /**
+     * Keep an expired or soon-to-expire request alive.
+     *
+     * The previous virtual account is permanently retired and a fresh account
+     * is issued so a recycled provider number can never receive this money.
+     */
+    public function extend(PaymentOrder $order, int $hours): PaymentOrder
+    {
+        return DB::transaction(function () use ($order, $hours): PaymentOrder {
+            /** @var PaymentOrder $locked */
+            $locked = PaymentOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->canBeKeptAlive()) {
+                throw ValidationException::withMessages([
+                    'order' => 'This request can no longer be kept alive. Create a new payment request instead.',
+                ]);
+            }
+
+            if (! in_array($hours, $this->settings->keepAliveOptions(), true)) {
+                throw ValidationException::withMessages([
+                    'hours' => 'Choose one of the available keep-alive durations.',
+                ]);
+            }
+
+            if ($locked->extension_count >= $this->settings->maxExtensions()) {
+                throw ValidationException::withMessages([
+                    'order' => 'This request has reached the maximum number of extensions. Create a new payment request instead.',
+                ]);
+            }
+
+            $base = $locked->payment_expires_at !== null && $locked->payment_expires_at->isFuture()
+                ? $locked->payment_expires_at->copy()
+                : now();
+
+            $newExpiry = $base->addHours($hours);
+            $cap = now()->addDays($this->settings->maxExtensionDays());
+
+            if ($newExpiry->greaterThan($cap)) {
+                $newExpiry = $cap;
+            }
+
+            if ($newExpiry->lessThanOrEqualTo(now())) {
+                throw ValidationException::withMessages([
+                    'hours' => 'The selected duration does not extend this request.',
+                ]);
+            }
+
+            $locked->update([
+                'status' => OrderStatus::AwaitingPayment->value,
+                'payment_expires_at' => $newExpiry,
+                'expiry_reminder_sent_at' => null,
+                'expiry_notice_sent_at' => null,
+                'extension_count' => $locked->extension_count + 1,
+                'last_extended_at' => now(),
+            ]);
+
+            $account = $locked->refresh()->virtualAccount;
+
+            if ($account !== null) {
+                $account->update(['expires_at' => $newExpiry, 'status' => 'active']);
+            }
+
+            $this->notifications->send($locked->refresh(), 'order_kept_alive', [
+                'reference' => $locked->public_reference,
+                'expires_at' => $newExpiry->format('j M Y, g:ia'),
+                'hours' => $hours,
+                'bank_name' => $account?->bank_name,
+                'account_number' => $account?->accountNumber(),
+                'account_name' => $account?->account_name,
+            ]);
+
+            $this->events->record($locked, 'order.extended', 'Payment request kept alive by the creator.', 'creator', null, [
+                'hours' => $hours,
+                'expires_at' => $newExpiry->toIso8601String(),
+                'extension_count' => $locked->extension_count,
+            ]);
+
+            return $locked->refresh()->load('virtualAccount');
+        });
+    }
+
+    /**
+     * Archive an expired request without deleting its financial history.
+     *
+     * The virtual account number is retired forever. The order row, events,
+     * and any recovery records stay available for audit and late payments.
+     */
+    public function archive(PaymentOrder $order, string $reason = 'Expired without payment after the grace period.'): bool
+    {
+        return DB::transaction(function () use ($order, $reason): bool {
+            /** @var PaymentOrder $locked */
+            $locked = PaymentOrder::query()->whereKey($order->id)->lockForUpdate()->first();
+
+            if ($locked === null || $locked->isArchived() || $locked->paid_at !== null) {
+                return false;
+            }
+
+            if ($locked->status !== OrderStatus::Expired) {
+                return false;
+            }
+
+            if ($locked->collections()->exists() || $locked->hasReceivedPayment()) {
+                return false;
+            }
+
+            $this->retireVirtualAccounts($locked, 'order_archived');
+
+            $locked->update([
+                'archived_at' => now(),
+                'archive_reason' => $reason,
+            ]);
+
+            $this->events->record($locked, 'order.archived', $reason);
+
+            return true;
+        });
+    }
+
+    private function retireVirtualAccounts(PaymentOrder $order, string $reason): void
+    {
+        $order->virtualAccounts()
+            ->whereIn('status', ['active', 'expired'])
+            ->get()
+            ->each(function (VirtualAccount $account) use ($reason): void {
                 try {
                     $provider = $this->providers->driver($account->provider);
 
@@ -352,19 +466,19 @@ final class OrderService
                         $provider->expireVirtualAccount($account);
                     }
                 } catch (\Throwable $exception) {
-                    Log::warning('Provider-side virtual account expiry failed', [
+                    Log::warning('Provider-side virtual account retirement failed', [
                         'virtual_account_id' => $account->id,
                         'message' => $exception->getMessage(),
                     ]);
                 }
 
-                $account->update(['status' => 'expired', 'expired_at' => now()]);
+                $account->update([
+                    'status' => 'retired',
+                    'expired_at' => $account->expired_at ?? now(),
+                    'retired_at' => now(),
+                    'retirement_reason' => $reason,
+                ]);
             });
-
-            $this->events->record($locked, 'order.expired', 'Payment request expired without a confirmed payment.');
-
-            return true;
-        });
     }
 
     public function assertWithinLimits(Money $amount): void

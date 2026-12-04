@@ -57,6 +57,10 @@ class PaymentOrder extends Model
             'payment_expires_at' => 'datetime',
             'payment_details_available_at' => 'datetime',
             'expiry_reminder_sent_at' => 'datetime',
+            'expiry_notice_sent_at' => 'datetime',
+            'archived_at' => 'datetime',
+            'extension_count' => 'integer',
+            'last_extended_at' => 'datetime',
             'creator_email_verified_at' => 'datetime',
             'paid_at' => 'datetime',
             'settled_at' => 'datetime',
@@ -266,6 +270,21 @@ class PaymentOrder extends Model
         return Money::fromMinor($this->commission_amount_minor, $this->commission_currency);
     }
 
+    public function refundableMoney(): Money
+    {
+        $gross = $this->collectionMoney();
+        $commission = $this->commission_currency === $this->collection_currency
+            ? $this->commissionMoney()
+            : Money::zero($gross->currency);
+        $refundedMinor = (int) $this->refunds()
+            ->whereIn('status', ['requested', 'pending', 'completed', 'successful'])
+            ->where('currency', $gross->currency->value)
+            ->sum('amount_minor');
+        $remaining = $gross->subtract($commission)->subtract(Money::fromMinor($refundedMinor, $gross->currency));
+
+        return $remaining->isNegative() ? Money::zero($gross->currency) : $remaining;
+    }
+
     public function providerFeeMoney(): Money
     {
         return Money::fromMinor($this->provider_fee_minor, $this->provider_fee_currency);
@@ -313,6 +332,20 @@ class PaymentOrder extends Model
         return $this->status === OrderStatus::AwaitingPayment && ! $this->isPaid();
     }
 
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    public function canBeKeptAlive(): bool
+    {
+        if ($this->isArchived() || $this->hasReceivedPayment()) {
+            return false;
+        }
+
+        return $this->status === OrderStatus::Expired;
+    }
+
     public function canSettlementDetailsChange(): bool
     {
         return ! $this->isPaid() && $this->status->acceptsPayment();
@@ -338,6 +371,16 @@ class PaymentOrder extends Model
         return route('pay.receipt', ['token' => $this->publicToken()]);
     }
 
+    public function managementUrl(): string
+    {
+        return route('orders.show', ['token' => $this->publicToken()]);
+    }
+
+    public function keepAliveUrl(): string
+    {
+        return $this->managementUrl().'#keep-alive';
+    }
+
     public function scopeAwaitingPayment(Builder $query): Builder
     {
         return $query->where('status', OrderStatus::AwaitingPayment->value);
@@ -351,6 +394,14 @@ class PaymentOrder extends Model
             OrderStatus::Processing->value,
             OrderStatus::RequiresReview->value,
         ]);
+    }
+
+    public function scopeExpiredUnarchived(Builder $query): Builder
+    {
+        return $query
+            ->where('status', OrderStatus::Expired->value)
+            ->whereNull('paid_at')
+            ->whereNull('archived_at');
     }
 
     public function scopeExpiredCandidate(Builder $query): Builder

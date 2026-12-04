@@ -6,10 +6,12 @@ use App\Enums\Currency;
 use App\Models\AdminUser;
 use App\Models\DualApproval;
 use App\Models\PaymentOrder;
+use App\Models\PaymentRecovery;
 use App\Models\Payout;
 use App\Models\PayoutDestinationAssessment;
 use App\Models\SettlementHold;
 use App\Services\Compliance\BeneficiaryVerificationService;
+use App\Services\Settlements\LedgerService;
 use App\Services\Settlements\PayoutService;
 use App\Services\Settlements\ReconciliationService;
 use App\Support\Money;
@@ -23,6 +25,7 @@ final class ApprovalService
         private readonly PayoutService $payouts,
         private readonly BeneficiaryVerificationService $verification,
         private readonly PayoutDestinationIntelligenceService $destinations,
+        private readonly LedgerService $ledger,
     ) {}
 
     public function requiresApproval(int $amountMinor): bool
@@ -61,6 +64,7 @@ final class ApprovalService
             'payout_retry' => $this->approvePayoutRetry($approval, $approver),
             'release_hold' => $this->approveHoldRelease($approval, $approver),
             'approve_payout_destination' => $this->approvePayoutDestination($approval, $approver),
+            'recovery_resolution' => $this->approveRecoveryResolution($approval, $approver),
             default => throw ValidationException::withMessages(['approval' => 'Unsupported approval action.']),
         };
 
@@ -113,5 +117,25 @@ final class ApprovalService
         $assessment = PayoutDestinationAssessment::query()->findOrFail($approval->payload['assessment_id'] ?? 0);
         $this->destinations->approve($assessment, $approver, (string) ($approval->payload['reason'] ?? 'Approved by dual control'));
         $approval->update(['notes' => 'Payout destination approved after dual approval.']);
+    }
+
+    private function approveRecoveryResolution(DualApproval $approval, AdminUser $approver): void
+    {
+        $recovery = PaymentRecovery::query()->findOrFail($approval->payload['recovery_id'] ?? 0);
+        $status = (string) ($approval->payload['status'] ?? 'resolved');
+
+        $recovery->update([
+            'status' => $status,
+            'resolved_by_admin_id' => $approver->id,
+            'resolved_at' => now(),
+            'notes' => (string) ($approval->payload['notes'] ?? $recovery->notes),
+        ]);
+
+        $this->ledger->recoveryResolved($recovery->refresh(), (string) $approval->payload['credit_account'], [
+            'dual_approval_id' => $approval->id,
+            'approved_by_admin_id' => $approver->id,
+        ]);
+
+        $approval->update(['notes' => 'Recovery resolved after dual control.']);
     }
 }

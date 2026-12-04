@@ -8,7 +8,7 @@
         <h1 class="text-xl font-extrabold tracking-tight text-brand-950">Payment recovery</h1>
         <p class="mt-1 text-xs text-slate-500">Unmatched, late, duplicate or otherwise unsolicited provider collections that need investigation.</p>
     </div>
-    <a href="{{ route('admin.risk.index') }}" class="btn btn-secondary btn-sm">Risk overview</a>
+    <div class="flex gap-2"><a href="{{ route('admin.recoveries.export', request()->query()) }}" class="btn btn-secondary btn-sm">Export CSV</a><a href="{{ route('admin.risk.index') }}" class="btn btn-secondary btn-sm">Risk overview</a></div>
 </div>
 
 @include('partials.flashes')
@@ -49,7 +49,7 @@
                         <td class="text-xs font-bold">{{ $recovery->amount_minor > 0 ? \App\Support\Money::fromMinor($recovery->amount_minor, $recovery->currency ?? \App\Enums\Currency::NGN)->format() : '—' }}</td>
                         <td><span class="badge {{ $recovery->status === 'unmatched' ? 'badge-red' : ($recovery->status === 'investigating' ? 'badge-amber' : 'badge-green') }}">{{ $recovery->status }}</span></td>
                         <td class="text-xs">{{ $recovery->assignedTo?->email ?? '—' }}</td>
-                        <td class="max-w-xs text-xs text-slate-600">{{ $recovery->notes ?? $recovery->reason }}</td>
+                        <td class="max-w-xs text-xs text-slate-600">{{ $recovery->notes ?? $recovery->reason }}@if($recovery->status === 'unmatched' || $recovery->status === 'investigating')<br><span class="font-semibold {{ $recovery->sla_due_at?->isPast() ? 'text-red-700' : 'text-slate-400' }}">SLA {{ $recovery->sla_due_at?->isPast() ? 'breached' : 'due '.$recovery->sla_due_at?->diffForHumans() }}</span>@endif</td>
                         <td>
                             @if(auth('admin')->user()?->canManageMoney())
                                 <form method="POST" action="{{ route('admin.recoveries.update', $recovery) }}" class="flex flex-col gap-1.5">
@@ -60,6 +60,7 @@
                                             <option value="{{ $option }}" @selected($recovery->status === $option)>{{ ucfirst($option) }}</option>
                                         @endforeach
                                     </select>
+                                    <select class="input h-8 w-44 text-xs" name="assigned_to_admin_id" aria-label="Assign recovery"><option value="">Unassigned</option>@foreach($admins as $admin)<option value="{{ $admin->id }}" @selected($recovery->assigned_to_admin_id === $admin->id)>{{ $admin->name }} · {{ $admin->role->value }}</option>@endforeach</select>
                                     <input class="input h-8 w-40 text-xs" name="notes" value="{{ $recovery->notes }}" placeholder="Investigation note">
                                     <button class="btn btn-secondary btn-sm" type="submit">Update</button>
                                 </form>

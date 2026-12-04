@@ -5,7 +5,10 @@ namespace App\Services\Payments\Providers;
 use App\Enums\Currency;
 use App\Enums\PayoutStatus;
 use App\Enums\ProviderCapability;
+use App\Models\Collection;
+use App\Models\PaymentOrder;
 use App\Models\VirtualAccount;
+use App\Models\WebhookEvent;
 use App\Services\Payments\DTO\BankVerificationRequest;
 use App\Services\Payments\DTO\BankVerificationResult;
 use App\Services\Payments\DTO\CollectionLookupResult;
@@ -56,7 +59,7 @@ final class SandboxProvider extends AbstractProvider
             default => '70',
         };
 
-        $digits = substr(hash('sha256', $request->orderReference.$request->currency->value), 0, 8);
+        $digits = substr(hash('sha256', $request->orderReference.$request->currency->value.Str::random(8)), 0, 8);
         $accountNumber = $prefix.str_pad((string) (hexdec($digits) % 100000000), 8, '0', STR_PAD_LEFT);
 
         return new VirtualAccountResult(
@@ -106,6 +109,62 @@ final class SandboxProvider extends AbstractProvider
     public function lookupCollection(string $reference): CollectionLookupResult
     {
         $this->assertAvailable();
+
+        $collection = Collection::query()
+            ->where('provider', $this->slug())
+            ->where(function ($query) use ($reference): void {
+                $query->where('provider_reference', $reference)
+                    ->orWhere('provider_transaction_id', $reference)
+                    ->orWhere('transaction_reference', $reference);
+            })
+            ->latest('id')
+            ->first();
+
+        if ($collection !== null) {
+            return new CollectionLookupResult(
+                status: CollectionLookupResult::STATUS_SUCCESSFUL,
+                currency: $collection->currency->value,
+                amountMinor: (int) $collection->amount_minor,
+                transactionId: $collection->provider_transaction_id,
+                reference: $collection->provider_reference,
+                paidAt: $collection->paid_at?->toIso8601String(),
+                message: 'Sandbox lookup matched a posted sandbox payment event.',
+                raw: ['sandbox' => true, 'collection_id' => $collection->id],
+            );
+        }
+
+        $webhook = WebhookEvent::query()
+            ->where('provider', $this->slug())
+            ->where('signature_valid', true)
+            ->whereIn('status', ['received', 'processing', 'processed'])
+            ->latest('id')
+            ->get()
+            ->first(function (WebhookEvent $event) use ($reference): bool {
+                $orderReference = (string) ($event->payload['order_reference'] ?? '');
+                $providerOrderReference = str_starts_with($reference, 'SBX-')
+                    ? substr($reference, 4)
+                    : $reference;
+
+                return $orderReference === $reference
+                    || $orderReference === $providerOrderReference
+                    || (string) ($event->payload['provider_reference'] ?? '') === $reference
+                    || (string) ($event->payload['transaction_id'] ?? '') === $reference;
+            });
+
+        if ($webhook !== null) {
+            $payload = $webhook->payload ?? [];
+
+            return new CollectionLookupResult(
+                status: CollectionLookupResult::STATUS_SUCCESSFUL,
+                currency: (string) ($payload['currency'] ?? 'NGN'),
+                amountMinor: (int) ($payload['amount_minor'] ?? 0),
+                transactionId: isset($payload['transaction_id']) ? (string) $payload['transaction_id'] : null,
+                reference: isset($payload['provider_reference']) ? (string) $payload['provider_reference'] : $reference,
+                paidAt: isset($payload['paid_at']) ? (string) $payload['paid_at'] : null,
+                message: 'Sandbox lookup matched a signed sandbox payment event awaiting queue processing.',
+                raw: ['sandbox' => true, 'webhook_event_id' => $webhook->id],
+            );
+        }
 
         return new CollectionLookupResult(
             status: CollectionLookupResult::STATUS_PENDING,
@@ -283,7 +342,7 @@ final class SandboxProvider extends AbstractProvider
         Currency $currency,
         ?string $transactionId = null,
     ): array {
-        return [
+        $payload = [
             'event_id' => 'sbx_'.SecureToken::generate(16),
             'type' => $type,
             'order_reference' => $orderReference,
@@ -293,5 +352,18 @@ final class SandboxProvider extends AbstractProvider
             'provider_reference' => 'SBX-'.$orderReference,
             'paid_at' => now()->toIso8601String(),
         ];
+
+        $order = PaymentOrder::query()
+            ->where('public_reference', $orderReference)
+            ->first();
+
+        $account = $order?->virtualAccounts()->latest('id')->first();
+
+        if ($account !== null) {
+            $payload['account_number'] = $account->accountNumber();
+            $payload['bank_code'] = $account->bank_code;
+        }
+
+        return $payload;
     }
 }

@@ -3,6 +3,48 @@ import Alpine from 'alpinejs';
 window.Alpine = Alpine;
 
 document.addEventListener('alpine:init', () => {
+    Alpine.data('announcementModal', (version) => ({
+        open: false,
+        storageKey: 'nara_announcement_' + version,
+        init() {
+            if (!version) {
+                return;
+            }
+
+            let dismissed = false;
+            try {
+                dismissed = window.localStorage.getItem(this.storageKey) === 'dismissed';
+            } catch {
+                dismissed = false;
+            }
+
+            if (dismissed) {
+                return;
+            }
+
+            window.setTimeout(() => this.show(), 900);
+        },
+        show() {
+            this.open = true;
+            document.documentElement.style.overflow = 'hidden';
+            window.setTimeout(() => {
+                if (this.$refs.panel) {
+                    this.$refs.panel.focus();
+                }
+            }, 60);
+        },
+        dismiss() {
+            try {
+                window.localStorage.setItem(this.storageKey, 'dismissed');
+            } catch {
+                // Storage may be unavailable in private mode; dismissal still works for this view.
+            }
+
+            this.open = false;
+            document.documentElement.style.overflow = '';
+        },
+    }));
+
     Alpine.data('copyButton', (value) => ({
         copied: false,
         value,

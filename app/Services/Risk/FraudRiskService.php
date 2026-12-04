@@ -5,6 +5,7 @@ namespace App\Services\Risk;
 use App\Enums\CollectionStatus;
 use App\Enums\SettlementStatus;
 use App\Jobs\InitiateBeneficiaryPayout;
+use App\Jobs\ProcessSuccessfulPayment;
 use App\Models\BlockedIdentity;
 use App\Models\PaymentOrder;
 use App\Models\RiskAlert;
@@ -304,6 +305,12 @@ final class FraudRiskService
             ]);
 
             InitiateBeneficiaryPayout::dispatch($settlement->id)->onQueue('payouts');
+
+            return;
+        }
+
+        if ($settlement === null && $order->paid_at !== null) {
+            ProcessSuccessfulPayment::dispatch($order->id)->onQueue('settlements');
         }
     }
 

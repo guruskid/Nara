@@ -13,5 +13,6 @@ final class PaymentMismatchDetected
     public function __construct(
         public readonly PaymentOrder $order,
         public readonly Money $received,
+        public readonly string $reason = 'mismatch',
     ) {}
 }

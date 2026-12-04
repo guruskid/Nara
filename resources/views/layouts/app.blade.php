@@ -86,6 +86,7 @@
     @endif
 </head>
 <body class="flex min-h-screen flex-col bg-canvas text-ink antialiased">
+    @include('partials.preloader')
     <header x-data="{ open: false }" class="sticky top-0 z-40 border-b border-line/80 bg-canvas/90 backdrop-blur">
         <div class="container-nara flex h-16 items-center justify-between gap-4">
             <x-logo />
@@ -190,6 +191,7 @@
     </footer>
 
     @include('partials.cookie-consent')
+    @include('partials.announcement')
 
     @stack('scripts')
 </body>

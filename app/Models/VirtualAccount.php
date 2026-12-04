@@ -13,6 +13,7 @@ class VirtualAccount extends Model
 
     protected $hidden = [
         'account_number_encrypted',
+        'account_number_hash',
         'metadata',
     ];
 
@@ -24,6 +25,7 @@ class VirtualAccount extends Model
             'expected_amount_minor' => 'integer',
             'expires_at' => 'datetime',
             'expired_at' => 'datetime',
+            'retired_at' => 'datetime',
             'payment_instructions' => 'array',
             'metadata' => 'array',
         ];
@@ -41,7 +43,21 @@ class VirtualAccount extends Model
 
     public function isActive(): bool
     {
-        return $this->status === 'active' && ($this->expires_at === null || $this->expires_at->isFuture());
+        return $this->status === 'active' && $this->retired_at === null && ($this->expires_at === null || $this->expires_at->isFuture());
+    }
+
+    public function isRetired(): bool
+    {
+        return $this->retired_at !== null || $this->status === 'retired';
+    }
+
+    /**
+     * Stable fingerprint that does not depend on the bank code, so webhook
+     * payloads without a bank code can still resolve the receiving account.
+     */
+    public static function fingerprintFor(string $provider, string $currency, string $accountNumber): string
+    {
+        return hash('sha256', implode('|', [$provider, strtoupper($currency), trim($accountNumber)]));
     }
 
     public function expectedAmount(): ?Money

@@ -16,8 +16,13 @@ class EnsureAdminMfa
             return redirect()->route('admin.login');
         }
 
-        if (! $admin->hasMfa()) {
+        if (! $admin->hasMfa() && ! (bool) config('nara.security.require_admin_mfa', false)) {
             return $next($request);
+        }
+
+        if (! $admin->hasMfa()) {
+            return redirect()->route('admin.mfa.setup')
+                ->with('warning', 'Multi-factor authentication is required before accessing the admin console.');
         }
 
         if (! $request->session()->get('admin_mfa_verified')) {

@@ -15,7 +15,7 @@ Never commit `.env`, database dumps or KYC documents to git.
 
 ## Automated backup script
 
-`scripts/backup.sh` backs up the database and `storage/app`, optionally encrypts with GPG and prunes old files.
+`scripts/backup.sh` backs up the database and `storage/app`, optionally encrypts with GPG, writes SHA-256 checksums and prunes old files.
 
 ```bash
 DB_DATABASE=nara DB_USERNAME=nara DB_PASSWORD=secret \
@@ -24,6 +24,16 @@ DB_DATABASE=nara DB_USERNAME=nara DB_PASSWORD=secret \
 ```
 
 Run it daily from cron and copy backups off the application server.
+
+## Verify the latest backup
+
+Verification is non-destructive. It checks that the database gzip stream and storage tarball are readable and validates the checksum manifest when available:
+
+```bash
+BACKUP_DIR=/var/backups/nara ./scripts/verify-backup.sh
+```
+
+Run this after every backup and alert if it exits non-zero. A successful archive check is not a substitute for a quarterly restore drill into a separate staging database.
 
 ## Daily database backup
 

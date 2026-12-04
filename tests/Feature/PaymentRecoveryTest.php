@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AdminUser;
+use App\Models\DualApproval;
 use App\Models\PaymentRecovery;
 use App\Services\Settlements\LedgerIntegrityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -92,6 +93,29 @@ class PaymentRecoveryTest extends TestCase
         ]);
     }
 
+    public function test_payment_to_an_expired_order_enters_recovery_without_settlement(): void
+    {
+        $order = $this->createNaraOrder(amount: '50000')->order;
+        $order->update(['payment_expires_at' => now()->subMinute()]);
+
+        $this->sendSandboxCollectionWebhook([
+            'order_reference' => $order->public_reference,
+            'transaction_id' => 'txn-late-recovery-1',
+            'amount_minor' => 5_000_000,
+            'currency' => 'NGN',
+        ])->assertOk();
+
+        $recovery = PaymentRecovery::query()->where('payment_order_id', $order->id)->firstOrFail();
+
+        $this->assertSame('unmatched', $recovery->status);
+        $this->assertSame('txn-late-recovery-1', $recovery->provider_transaction_id);
+        $this->assertNull($order->refresh()->settlement);
+        $this->assertDatabaseHas('financial_ledger', [
+            'transaction_reference' => 'UNMATCHED:sandbox:txn-late-recovery-1',
+            'credit_account' => 'suspense_unmatched_collections',
+        ]);
+    }
+
     public function test_compliance_can_view_but_not_move_recovery_funds(): void
     {
         $this->sendSandboxCollectionWebhook([
@@ -123,5 +147,48 @@ class PaymentRecoveryTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame('unmatched', $recovery->refresh()->status);
+    }
+
+    public function test_high_value_recovery_requires_a_different_approver(): void
+    {
+        $this->sendSandboxCollectionWebhook([
+            'order_reference' => 'NARA-HIGH-RECOVERY-1',
+            'transaction_id' => 'txn-high-recovery-1',
+            'amount_minor' => 500_000_000,
+            'currency' => 'NGN',
+        ])->assertOk();
+
+        $recovery = PaymentRecovery::query()->firstOrFail();
+        $requester = AdminUser::query()->where('role', 'super_admin')->firstOrFail();
+        $approver = AdminUser::query()->create([
+            'name' => 'Recovery Approver',
+            'email' => 'recovery-approver@usenara.ng',
+            'password' => 'StrongPassword!1',
+            'role' => 'finance',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($requester, 'admin')
+            ->withSession(['admin_mfa_verified' => true])
+            ->put(route('admin.recoveries.update', $recovery), [
+                'status' => 'resolved',
+                'notes' => 'High-value recovery requires dual approval.',
+            ])
+            ->assertRedirect();
+
+        $approval = DualApproval::query()->where('action', 'recovery_resolution')->firstOrFail();
+        $this->assertSame('unmatched', $recovery->refresh()->status);
+
+        $this->actingAs($approver, 'admin')
+            ->withSession(['admin_mfa_verified' => true])
+            ->post(route('admin.risk.approvals.approve', $approval))
+            ->assertRedirect();
+
+        $this->assertSame('resolved', $recovery->refresh()->status);
+        $this->assertSame('approved', $approval->refresh()->status);
+        $this->assertDatabaseHas('financial_ledger', [
+            'transaction_reference' => 'RECOVERY:'.$recovery->id,
+            'credit_account' => 'unclaimed_funds_payable',
+        ]);
     }
 }

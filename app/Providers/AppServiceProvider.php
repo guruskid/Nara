@@ -2,13 +2,18 @@
 
 namespace App\Providers;
 
+use App\Events\OrderExpired;
+use App\Listeners\DispatchOrderExpiredWebhook;
+use App\Listeners\SendOrderExpiredNotification;
 use App\Models\AdminActivityLog;
 use App\Models\ComplianceAuditLog;
 use App\Services\Audit\AuditChainService;
 use App\Services\Payments\PaymentProviderManager;
+use App\Services\SettingService;
 use App\Services\Settlement\SettlementCountryService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
@@ -26,6 +31,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Event::listen(OrderExpired::class, SendOrderExpiredNotification::class);
+        Event::listen(OrderExpired::class, DispatchOrderExpiredWebhook::class);
+
         // Compatibility with MySQL installations that limit index keys to 1000 bytes.
         Schema::defaultStringLength(191);
 
@@ -54,6 +62,25 @@ class AppServiceProvider extends ServiceProvider
             );
 
             $view->with('settlementCountry', app(SettlementCountryService::class)->for($code));
+        });
+
+        View::composer('layouts.app', function ($view): void {
+            $suppress = request()->routeIs(
+                'pay.*',
+                'orders.*',
+                'create.*',
+                'sandbox.*',
+                'developer.*',
+                'admin.*',
+                'kyc.*',
+                'login',
+                'login.*',
+                'register',
+                'register.*',
+                'password.*',
+            );
+
+            $view->with('announcement', $suppress ? ['enabled' => false] : app(SettingService::class)->announcement());
         });
 
         RateLimiter::for('create-order', fn (Request $request): Limit => Limit::perMinute(10)->by($request->ip()));

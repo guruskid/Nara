@@ -76,6 +76,8 @@
                             $isProviderField = in_array($key, $providerKeys, true);
                             $isBoolean = $definition['type'] === 'boolean';
                             $isArray = $definition['type'] === 'array';
+                            $isText = $definition['type'] === 'text';
+                            $isSelect = $definition['type'] === 'select';
                             $arrayHelp = $key === 'enabled_collection_currencies'
                                 ? 'Comma-separated ISO currency codes, for example NGN, GHS, KES. Provider support is checked separately.'
                                 : 'Comma-separated values. Expiry options must be at least 5 minutes.';
@@ -95,11 +97,11 @@
                             <div class="{{ $isBoolean ? 'sm:justify-self-end' : '' }}">
                                 @if($isBoolean)
                                     <input type="hidden" name="settings[{{ $key }}]" value="0">
-                                    <span class="inline-flex">
-                                        <input type="checkbox" id="setting-{{ $key }}" name="settings[{{ $key }}]" value="1" class="peer sr-only" @checked((bool) $value)>
+                                    <label for="setting-{{ $key }}" class="inline-flex cursor-pointer items-center">
+                                        <input type="checkbox" id="setting-{{ $key }}" name="settings[{{ $key }}]" value="1" class="peer sr-only" role="switch" @checked((bool) $value)>
                                         <span aria-hidden="true"
                                               class="relative block h-6 w-11 cursor-pointer rounded-full bg-slate-300 transition-colors peer-checked:bg-brand-900 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-900/40 peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform after:content-[''] peer-checked:after:translate-x-5"></span>
-                                    </span>
+                                    </label>
 
                                 @elseif($isProviderField)
                                     <select class="input" id="setting-{{ $key }}" name="settings[{{ $key }}]">
@@ -112,6 +114,16 @@
                                 @elseif($isArray)
                                     <input class="input" id="setting-{{ $key }}" name="settings[{{ $key }}]"
                                            value="{{ implode(',', is_array($value) ? $value : []) }}" aria-describedby="help-{{ $key }}">
+
+                                @elseif($isText)
+                                    <textarea class="input min-h-28" id="setting-{{ $key }}" name="settings[{{ $key }}]" rows="4">{{ is_scalar($value) ? $value : '' }}</textarea>
+
+                                @elseif($isSelect)
+                                    <select class="input" id="setting-{{ $key }}" name="settings[{{ $key }}]">
+                                        @foreach(($definition['options'] ?? []) as $optionValue => $optionLabel)
+                                            <option value="{{ $optionValue }}" @selected((string) $value === (string) $optionValue)>{{ $optionLabel }}</option>
+                                        @endforeach
+                                    </select>
 
                                 @else
                                     <input class="input" id="setting-{{ $key }}" name="settings[{{ $key }}]"

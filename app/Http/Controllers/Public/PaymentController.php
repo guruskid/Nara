@@ -30,7 +30,7 @@ class PaymentController extends Controller
     public function show(Request $request, string $token): View
     {
         $order = $this->resolve($token);
-        $order->load(['virtualAccount', 'beneficiary']);
+        $order->load(['virtualAccount', 'beneficiary', 'refunds']);
 
         $threshold = (int) config('compliance.payer_protection.warning_threshold_minor', 10000000);
         $protected = ! $order->paid_at

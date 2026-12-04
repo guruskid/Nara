@@ -20,7 +20,7 @@ One beneficiary profile, reusable KYC and multiple payment requests. KYC reuse n
 
 Defaults:
 
-- NGN 500,000 (50,000,000 kobo)
+- NGN 50,000 (5,000,000 kobo)
 - USD 500 (50,000 cents)
 - Other currencies use the default threshold
 

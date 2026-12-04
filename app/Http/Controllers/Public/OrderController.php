@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Public;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentOrder;
 use App\Services\Orders\OrderService;
+use App\Services\SettingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -14,6 +16,7 @@ class OrderController extends Controller
 {
     public function __construct(
         private readonly OrderService $orders,
+        private readonly SettingService $settings,
     ) {}
 
     public function show(Request $request, string $token): View
@@ -32,7 +35,33 @@ class OrderController extends Controller
             'order' => $order,
             'isNew' => $request->boolean('created') || (bool) session('order_created'),
             'managementToken' => $token,
+            'keepAliveOptions' => $this->settings->keepAliveOptions(),
+            'maxExtensionDays' => $this->settings->maxExtensionDays(),
+            'maxExtensions' => $this->settings->maxExtensions(),
         ]);
+    }
+
+    public function keepAlive(Request $request, string $token): RedirectResponse
+    {
+        $order = $this->resolve($token);
+
+        $validated = $request->validate([
+            'hours' => ['required', 'integer'],
+        ]);
+
+        try {
+            $extended = $this->orders->extend($order, (int) $validated['hours']);
+        } catch (ValidationException $exception) {
+            return redirect()
+                ->route('orders.show', ['token' => $token])
+                ->withErrors($exception->errors())
+                ->withFragment('keep-alive');
+        }
+
+        return redirect()
+            ->route('orders.show', ['token' => $token])
+            ->with('status', 'Your payment request is active again until '.$extended->payment_expires_at->format('j M Y, g:ia').'. The same account number remains valid.')
+            ->withFragment('keep-alive');
     }
 
     public function duplicate(string $token): RedirectResponse
@@ -69,7 +98,8 @@ class OrderController extends Controller
 
     private function resolve(string $token): PaymentOrder
     {
-        $order = PaymentOrder::findBySecureToken($token);
+        $order = PaymentOrder::findBySecureToken($token)
+            ?? PaymentOrder::findByPublicToken($token);
 
         if ($order === null) {
             throw new NotFoundHttpException('Payment request not found.');

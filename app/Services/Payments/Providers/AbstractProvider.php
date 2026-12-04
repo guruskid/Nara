@@ -113,6 +113,7 @@ abstract class AbstractProvider implements PaymentProviderInterface
     {
         $health = app(ProviderHealthService::class);
         $health->assertAvailable($this->slug());
+        $startedAt = hrtime(true);
 
         try {
             /** @var PendingRequest $request */
@@ -177,7 +178,7 @@ abstract class AbstractProvider implements PaymentProviderInterface
             throw new PaymentProviderException('Provider returned a non-JSON response.', ['provider' => $this->slug()]);
         }
 
-        $health->recordSuccess($this->slug());
+        $health->recordSuccess($this->slug(), (int) round((hrtime(true) - $startedAt) / 1_000_000));
 
         return $json;
     }

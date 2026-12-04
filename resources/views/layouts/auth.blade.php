@@ -18,6 +18,7 @@
     @endif
 </head>
 <body class="min-h-screen bg-canvas antialiased">
+@include('partials.preloader')
 <div class="grid min-h-screen lg:grid-cols-2">
     <div class="hidden flex-col justify-between bg-brand-950 p-10 text-white lg:flex">
         <x-logo variant="light" />

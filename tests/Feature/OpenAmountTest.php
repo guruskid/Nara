@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Currency;
 use App\Enums\OrderStatus;
 use App\Models\Payout;
+use App\Models\SystemSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\CreatesNaraOrders;
 use Tests\TestCase;
@@ -18,6 +19,10 @@ class OpenAmountTest extends TestCase
     {
         parent::setUp();
         $this->seed();
+        SystemSetting::query()->updateOrCreate(
+            ['key' => 'beneficiary_kyc_threshold_NGN_minor'],
+            ['value' => 500000000, 'type' => 'integer', 'group' => 'risk', 'label' => 'Test KYC threshold'],
+        );
     }
 
     public function test_payer_chooses_amount_moves_to_bank_page(): void
@@ -63,9 +68,9 @@ class OpenAmountTest extends TestCase
 
         $this->assertSame(OrderStatus::Settled, $order->status);
         $this->assertSame(5_000_000, $order->collection_amount_minor);
-        $this->assertSame(50_000, $order->commission_amount_minor);
-        $this->assertSame(4_950_000, $order->net_settlement_amount_minor);
-        $this->assertSame(4_950_000, $order->settlement->net_minor);
+        $this->assertSame(100_000, $order->commission_amount_minor);
+        $this->assertSame(4_900_000, $order->net_settlement_amount_minor);
+        $this->assertSame(4_900_000, $order->settlement->net_minor);
     }
 
     public function test_open_amount_african_currency_is_converted_and_settled_in_naira(): void

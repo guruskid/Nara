@@ -22,8 +22,8 @@ class PricingCalculatorTest extends TestCase
             'amount' => '100000',
         ])->assertOk()
             ->assertJsonPath('data.amount', '100000.00')
-            ->assertJsonPath('data.commission', '1000.00')
-            ->assertJsonPath('data.net', '99000.00')
+            ->assertJsonPath('data.commission', '2000.00')
+            ->assertJsonPath('data.net', '98000.00')
             ->assertJsonPath('data.settlement_currency', 'NGN');
     }
 
@@ -38,6 +38,16 @@ class PricingCalculatorTest extends TestCase
             ->assertJsonPath('data.commission', '367.50')
             ->assertJsonPath('data.provider_fee', '122.50')
             ->assertJsonPath('data.net', '24010.00');
+    }
+
+    public function test_ngn_nara_commission_is_capped_at_two_thousand_naira(): void
+    {
+        $this->postJson(route('pricing.estimate'), [
+            'currency' => 'NGN',
+            'amount' => '30000000',
+        ])->assertOk()
+            ->assertJsonPath('data.commission', '5000.00')
+            ->assertJsonPath('data.net', '29995000.00');
     }
 
     public function test_pricing_calculator_validates_currency_and_amount(): void

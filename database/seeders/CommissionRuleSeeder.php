@@ -12,11 +12,11 @@ class CommissionRuleSeeder extends Seeder
     {
         $rules = [
             [
-                'name' => 'NGN collection — 1%',
+                'name' => 'NGN collection — 2% capped at ₦5,000',
                 'collection_currency' => 'NGN',
                 'settlement_currency' => 'NGN',
                 'type' => CommissionType::Percentage->value,
-                'percentage_basis_points' => (int) config('nara.commission.NGN.percentage_basis_points', 100),
+                'percentage_basis_points' => (int) config('nara.commission.NGN.percentage_basis_points', 200),
                 'fixed_amount_minor' => (int) config('nara.commission.NGN.fixed_minor', 0),
                 'min_commission_minor' => (int) config('nara.commission.NGN.minimum_minor', 0),
                 'max_commission_minor' => config('nara.commission.NGN.maximum_minor'),

@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\ProviderCapability;
 use App\Models\AdminUser;
 use App\Models\Collection;
+use App\Models\CollectionAttempt;
 use App\Models\PaymentOrder;
 use App\Models\PaymentOrderEvent;
 use App\Models\Refund;
@@ -78,8 +79,12 @@ final class ReconciliationService
             ]);
         }
 
-        if ($amount->compareTo($collection->money()) > 0) {
-            throw ValidationException::withMessages(['refund_amount' => 'Refund cannot exceed the recorded collection.']);
+        $refundable = $order->refundableMoney();
+
+        if ($amount->compareTo($refundable) > 0) {
+            throw ValidationException::withMessages([
+                'refund_amount' => 'Refund cannot exceed '.$refundable->format().' after retaining NARA commission.',
+            ]);
         }
 
         $provider = $this->providers->driver($order->payment_provider);
@@ -122,6 +127,13 @@ final class ReconciliationService
             if ($result->isSuccessful()) {
                 $collection->update(['status' => CollectionStatus::Refunded->value]);
                 $this->ledger->refundProcessed($order, $amount, $result->providerReference);
+
+                CollectionAttempt::query()
+                    ->where('payment_order_id', $order->id)
+                    ->whereIn('status', ['unmatched', 'mismatch', 'late', 'failed', 'review', 'misrouted'])
+                    ->update(['status' => 'resolved']);
+
+                $order->update(['requires_review' => false]);
             }
         } catch (\Throwable $exception) {
             $refund->update([

@@ -11,6 +11,7 @@ use App\Models\AdminUser;
 use App\Models\Collection;
 use App\Models\Payout;
 use App\Models\Settlement;
+use App\Models\SystemSetting;
 use App\Models\WebhookEvent;
 use App\Services\Collections\CollectionService;
 use App\Services\Orders\OrderService;
@@ -28,6 +29,10 @@ class WebhookProcessingTest extends TestCase
     {
         parent::setUp();
         $this->seed();
+        SystemSetting::query()->updateOrCreate(
+            ['key' => 'beneficiary_kyc_threshold_NGN_minor'],
+            ['value' => 500000000, 'type' => 'integer', 'group' => 'risk', 'label' => 'Test KYC threshold'],
+        );
     }
 
     public function test_valid_webhook_records_collection_and_automatically_settles(): void
@@ -51,7 +56,7 @@ class WebhookProcessingTest extends TestCase
         $this->assertSame(CollectionStatus::Received, $order->collections->first()->status);
         $this->assertSame(SettlementStatus::Paid, $order->settlement->status);
         $this->assertSame(PayoutStatus::Successful, $order->settlement->payouts->first()->status);
-        $this->assertSame(9_900_000, $order->settlement->net_minor);
+        $this->assertSame(9_800_000, $order->settlement->net_minor);
 
         foreach (['order_created', 'payment_received', 'settlement_initiated', 'settlement_successful'] as $template) {
             $this->assertDatabaseHas('notifications', [
@@ -202,7 +207,7 @@ class WebhookProcessingTest extends TestCase
         ])->assertOk();
 
         $admin = AdminUser::query()->firstOrFail();
-        $refund = app(ReconciliationService::class)->refund($order->refresh(), $admin, $order->collectionMoney(), 'Customer requested refund');
+        $refund = app(ReconciliationService::class)->refund($order->refresh(), $admin, $order->refundableMoney(), 'Customer requested refund');
 
         $this->assertSame('completed', $refund->status);
         $this->assertDatabaseHas('financial_ledger', ['entry_type' => 'refund', 'payment_order_id' => $order->id]);

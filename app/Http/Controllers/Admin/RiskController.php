@@ -48,6 +48,7 @@ class RiskController extends Controller
     {
         $status = (string) $request->query('status', 'open');
         $type = (string) $request->query('type', '');
+        $openAlerts = RiskAlert::query()->where('status', 'open');
 
         return view('admin.risk.alerts', [
             'alerts' => RiskAlert::query()
@@ -60,6 +61,13 @@ class RiskController extends Controller
             'status' => $status,
             'type' => $type,
             'types' => RiskAlert::query()->distinct()->orderBy('type')->pluck('type')->filter()->values(),
+            'summary' => [
+                'open' => (clone $openAlerts)->count(),
+                'critical' => (clone $openAlerts)->where('severity', 'critical')->count(),
+                'high' => (clone $openAlerts)->where('severity', 'high')->count(),
+                'medium' => (clone $openAlerts)->where('severity', 'medium')->count(),
+                'resolved' => RiskAlert::query()->where('status', 'resolved')->count(),
+            ],
         ]);
     }
 

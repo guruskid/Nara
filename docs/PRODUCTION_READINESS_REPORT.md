@@ -11,7 +11,7 @@
 
 NARA is **materially stronger but not yet certified production-ready**.
 
-The code base now passes its complete automated suite (269 tests, 1,268 assertions, zero failures) and a clean install from migrations and seeders. The remaining blockers are external: live provider credentials, live identity and sanctions providers, regulatory approval, an independent penetration test and an independent AML/audit review. Those cannot be completed in code alone.
+The code base now passes its complete automated suite (277 tests, 1,288 assertions, zero failures) and a clean install from migrations and seeders. The remaining blockers are external: live provider credentials, live identity and sanctions providers, regulatory approval, an independent penetration test and an independent AML/audit review. Those cannot be completed in code alone.
 
 The accountless model, the three-party identity separation (creator, payer, beneficiary), the existing risk engine and the existing settlement workflow were preserved. No duplicate payment workflow was introduced.
 
@@ -116,11 +116,13 @@ The following were exercised by the existing suite and remain green:
 - Operators can investigate, assign, link to an order, resolve, refund or ignore.
 - Unmatched funds are never auto-settled.
 - Recovery updates are audited.
+- Recovery records have SLA deadlines, stale-recovery alerts and CSV export without private bank data.
 
 ### 6.4 Emergency controls
 
 - Super-admin-only panel with reason capture and audit logging.
 - Controls: pause new payment requests, pause automatic settlements, pause provider payouts.
+- Currency-specific pause controls are available for NGN, USD, GHS, KES, ZAR, XOF and XAF.
 - Enforcement is fail-safe:
   - new orders raise a validation error;
   - settlement preparation records an event and stops;
@@ -206,8 +208,8 @@ Both tables were verified in an isolated fresh install. Total migrations after a
 Final full run:
 
 ```text
-Tests:    269 passed
-Assertions: 1,268
+Tests:    277 passed
+Assertions: 1,288
 Failures: 0
 Errors:   0
 Risky:    0
@@ -273,7 +275,7 @@ The sandbox provider remains the only provider that can complete a flow without 
 | Financial ledger and suspense accounting | Implemented and tested |
 | Status transition enforcement | Implemented and tested |
 | Payment recovery queue | Implemented and tested |
-| Emergency kill switches (3 controls) | Implemented and tested |
+| Emergency kill switches and currency pauses | Implemented and tested |
 | Provider circuit breaker | Implemented and tested |
 | Operations dashboard | Implemented and tested |
 | Refunds, disputes and chargebacks | Implemented and tested (chargeback rail provider-dependent) |
@@ -283,7 +285,7 @@ The sandbox provider remains the only provider that can complete a flow without 
 | Live KYC, NIN/BVN and sanctions | Provider-dependent |
 | Additional African corridors | Not implemented / provider-gated |
 | USD, mobile money and FX execution | Partially implemented / provider-gated |
-| Consolidated control for currency disable in the emergency panel | Not implemented (currency capability is configuration-gated) |
+| Consolidated control for currency disable in the emergency panel | Implemented for NGN, USD, GHS, KES, ZAR, XOF and XAF |
 | Provider suspension | Implemented through the existing provider enable switch |
 | Developer integration suspension | Implemented through developer deactivation and API key revocation |
 | Beneficiary suspension | Implemented in the existing compliance workflow |
@@ -300,7 +302,7 @@ The sandbox provider remains the only provider that can complete a flow without 
 3. **Reconciliation depends on provider data quality.** The logic exists, but real delayed, missing and out-of-order provider events must be exercised with the chosen provider.
 4. **Database queue.** Queue workers are required for webhooks, settlement, payouts and notifications. A worker outage delays money movement; monitoring exists but capacity has not been load-tested.
 5. **No load or soak test.** Throughput, lock contention and payout concurrency at scale are unproven.
-6. **Emergency controls are intentionally narrow.** Three platform-wide switches exist; per-currency and per-corridor disabling is not consolidated into the panel.
+6. **Emergency controls are intentionally narrow.** Per-currency controls exist for the currently prioritised corridors; additional currencies require an explicit operational policy.
 7. **Fraud decisions need human review.** The engine produces explainable alerts and holds, but thresholds require calibration against real traffic.
 8. **External compliance dependencies remain.** Sanctions, identity, chargeback and bank partners must be contracted and tested.
 9. **Independent assurance is missing.** No external penetration test, AML audit, bug bounty or insurance is in place.

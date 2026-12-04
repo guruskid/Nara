@@ -33,8 +33,8 @@ class OrderCreationTest extends TestCase
         $this->assertSame(OrderStatus::AwaitingPayment, $order->status);
         $this->assertSame(Currency::NGN, $order->collection_currency);
         $this->assertSame(10_000_000, $order->collection_amount_minor);
-        $this->assertSame(100_000, $order->commission_amount_minor);
-        $this->assertSame(9_900_000, $order->net_settlement_amount_minor);
+        $this->assertSame(200_000, $order->commission_amount_minor);
+        $this->assertSame(9_800_000, $order->net_settlement_amount_minor);
         $this->assertInstanceOf(VirtualAccount::class, $order->virtualAccount);
         $this->assertSame(10, strlen($order->virtualAccount->accountNumber()));
         $this->assertNotSame($result->managementToken, $order->secure_token_hash);

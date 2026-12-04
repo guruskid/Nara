@@ -83,6 +83,7 @@ Route::middleware('maintenance')->group(function (): void {
     Route::get('/privacy', [PageController::class, 'privacy'])->name('privacy');
     Route::get('/refund-policy', [PageController::class, 'refunds'])->name('refunds');
     Route::get('/security', [PageController::class, 'security'])->name('security');
+    Route::get('/trust', [PageController::class, 'trust'])->name('trust');
     Route::get('/status', StatusController::class)->name('status');
     Route::get('/coming-soon', [ComingSoonController::class, 'show'])->name('coming-soon');
     Route::get('/track', [PageController::class, 'track'])->middleware('throttle:track-order')->name('track');
@@ -108,6 +109,7 @@ Route::middleware('maintenance')->group(function (): void {
     Route::get('/order/{token}', [OrderController::class, 'show'])->name('orders.show');
     Route::post('/order/{token}/duplicate', [OrderController::class, 'duplicate'])->middleware('throttle:create-order')->name('orders.duplicate');
     Route::post('/order/{token}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:create-order')->name('orders.cancel');
+    Route::post('/order/{token}/keep-alive', [OrderController::class, 'keepAlive'])->middleware('throttle:create-order')->name('orders.keep-alive');
     Route::get('/order/{token}/receipt', [OrderController::class, 'receipt'])->name('orders.receipt');
 
     Route::get('/pay/{token}', [PaymentController::class, 'show'])->name('pay.show');
@@ -239,6 +241,7 @@ Route::prefix('admin')->name('admin.')->middleware('admin.ip')->group(function (
         Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
         Route::get('/refunds', [RefundController::class, 'index'])->middleware('admin.role:super_admin,admin,finance,auditor')->name('refunds.index');
         Route::get('/recoveries', [RecoveryController::class, 'index'])->middleware('admin.role:super_admin,admin,finance,compliance,auditor')->name('recoveries.index');
+        Route::get('/recoveries/export', [RecoveryController::class, 'export'])->middleware('admin.role:super_admin,admin,finance,auditor')->name('recoveries.export');
         Route::put('/recoveries/{recovery}', [RecoveryController::class, 'update'])->middleware('admin.role:super_admin,admin,finance')->name('recoveries.update');
         Route::get('/payment-reports', [PaymentReportController::class, 'index'])->middleware('admin.role:super_admin,admin,finance,compliance,auditor,support,read_only')->name('payment-reports.index');
         Route::get('/disputes', [DisputeController::class, 'index'])->middleware('admin.role:super_admin,admin,finance,compliance,auditor,support,read_only')->name('disputes.index');
@@ -335,6 +338,7 @@ Route::prefix('admin')->name('admin.')->middleware('admin.ip')->group(function (
         Route::post('/webhooks/{webhook}/replay', [WebhookController::class, 'replay'])->middleware('admin.role:super_admin,finance')->name('webhooks.replay');
 
         Route::get('/reconciliation', [ReconciliationController::class, 'index'])->middleware('admin.role:super_admin,admin,finance,auditor')->name('reconciliation.index');
+        Route::post('/reconciliation/provider-statement', [ReconciliationController::class, 'importProviderStatement'])->middleware('admin.role:super_admin,admin,finance')->name('reconciliation.provider-statement');
         Route::get('/risk', [RiskController::class, 'index'])->middleware('admin.role:super_admin,admin,finance,compliance,auditor')->name('risk.index');
         Route::get('/kyc-review', [KycReviewController::class, 'index'])->middleware('admin.role:super_admin,admin,finance,compliance,auditor')->name('kyc-review.index');
         Route::get('/legal-requests', [LegalRequestController::class, 'index'])->middleware('admin.role:super_admin,admin,finance,compliance,auditor')->name('legal-requests.index');

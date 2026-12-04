@@ -11,6 +11,13 @@ final class EmergencyControlService
         'pause_new_orders' => 'Pause new payment requests',
         'pause_settlements' => 'Pause automatic settlements',
         'pause_payouts' => 'Pause provider payouts',
+        'pause_currency_NGN' => 'Pause NGN collections',
+        'pause_currency_USD' => 'Pause USD collections',
+        'pause_currency_GHS' => 'Pause GHS collections',
+        'pause_currency_KES' => 'Pause KES collections',
+        'pause_currency_ZAR' => 'Pause ZAR collections',
+        'pause_currency_XOF' => 'Pause XOF collections',
+        'pause_currency_XAF' => 'Pause XAF collections',
     ];
 
     public function __construct(private readonly AuditService $audit) {}

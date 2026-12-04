@@ -24,7 +24,7 @@
         <div class="min-w-[14rem] flex-1">
             <label class="field-label" for="q">Search</label>
             <input class="input" id="q" name="q" type="search" value="{{ request('q') }}"
-                   placeholder="Full email, NARA ref or transaction ID"
+                    placeholder="Search by email, NARA ref or transaction ID"
                    title="Email search needs the complete address" autocomplete="off">
         </div>
 

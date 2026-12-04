@@ -74,6 +74,23 @@ class EmergencyControlTest extends TestCase
         $this->assertStringContainsString('payouts are paused', (string) $order->refresh()->activeSettlementHold()?->hold_reason);
     }
 
+    public function test_super_admin_can_pause_a_specific_currency(): void
+    {
+        $admin = AdminUser::query()->where('role', 'super_admin')->firstOrFail();
+
+        $this->actingAs($admin, 'admin')
+            ->withSession(['admin_mfa_verified' => true])
+            ->post(route('admin.emergency.update'), [
+                'key' => 'pause_currency_NGN',
+                'enabled' => '1',
+                'reason' => 'NGN provider incident.',
+            ])
+            ->assertRedirect();
+
+        $this->expectException(ValidationException::class);
+        $this->createNaraOrder(amount: '1000');
+    }
+
     public function test_non_super_admin_cannot_change_emergency_controls(): void
     {
         $finance = AdminUser::query()->where('role', 'finance')->first()

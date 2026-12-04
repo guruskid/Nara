@@ -53,8 +53,8 @@ class SettingHardeningTest extends TestCase
 
         $changes = [
             'beneficiary_kyc_threshold_NGN_minor' => [
-                'old' => 50000000,
-                'new' => 60000000,
+                'old' => 5000000,
+                'new' => 6000000,
                 'type' => 'integer',
                 'group' => 'risk',
                 'label' => 'Beneficiary KYC threshold NGN',
@@ -66,7 +66,7 @@ class SettingHardeningTest extends TestCase
         $this->assertSame('pending', $request->status);
         $this->assertDatabaseHas('system_settings', [
             'key' => 'beneficiary_kyc_threshold_NGN_minor',
-            'value' => 50000000,
+            'value' => 5000000,
         ]);
 
         $this->expectException(ValidationException::class);
@@ -86,8 +86,8 @@ class SettingHardeningTest extends TestCase
 
         $changes = [
             'beneficiary_kyc_threshold_NGN_minor' => [
-                'old' => 50000000,
-                'new' => 60000000,
+                'old' => 5000000,
+                'new' => 6000000,
                 'type' => 'integer',
                 'group' => 'risk',
                 'label' => 'Beneficiary KYC threshold NGN',
@@ -98,7 +98,7 @@ class SettingHardeningTest extends TestCase
         app(SettingChangeService::class)->approve($request, $approver);
 
         $this->assertSame('approved', $request->refresh()->status);
-        $this->assertSame(60000000, SystemSetting::query()->where('key', 'beneficiary_kyc_threshold_NGN_minor')->firstOrFail()->value);
+        $this->assertSame(6000000, SystemSetting::query()->where('key', 'beneficiary_kyc_threshold_NGN_minor')->firstOrFail()->value);
 
         $this->assertDatabaseHas('setting_change_logs', [
             'key' => 'beneficiary_kyc_threshold_NGN_minor',

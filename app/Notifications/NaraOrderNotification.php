@@ -36,6 +36,8 @@ class NaraOrderNotification extends Notification
             'payment_mismatch' => 'Action needed: payment mismatch on '.$this->order->public_reference,
             'order_expiring' => 'Your NARA payment request is about to expire',
             'order_expired' => 'Your NARA payment request expired',
+            'order_kept_alive' => 'Your NARA payment request is active again',
+            'order_expired_keep_alive' => 'Your NARA payment request expired — keep it alive',
             'settlement_initiated' => 'NARA has sent your payout',
             'settlement_successful' => 'Your NARA payout is complete',
             'settlement_failed' => 'Action needed: your NARA payout failed',

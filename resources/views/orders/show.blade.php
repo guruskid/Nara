@@ -4,7 +4,11 @@
 @section('description', 'Private management page for your NARA payment request.')
 
 @section('content')
-@php $tracking = \App\Support\OrderTracker::for($order); @endphp
+@php
+    $tracking = \App\Support\OrderTracker::for($order);
+    $hasCompletedRefund = ($order->relationLoaded('refunds') ? $order->refunds : $order->refunds()->get())
+        ->contains(fn ($refund): bool => in_array($refund->status, ['completed', 'successful'], true));
+@endphp
 <div class="container-nara py-8 sm:py-12">
     @include('partials.flashes')
 
@@ -32,6 +36,9 @@
                 @if($order->requires_review && $order->hasReceivedPayment())
                     <x-badge tone="red" label="Needs review" />
                 @endif
+                @if($hasCompletedRefund)
+                    <x-badge tone="green" label="Refunded" />
+                @endif
             </div>
             <h1 class="mt-3 text-3xl font-extrabold tracking-[-0.03em] text-brand-950">Payment request</h1>
             <p class="mt-1 font-mono text-sm font-bold tracking-wide text-slate-500">{{ $order->public_reference }}</p>
@@ -50,7 +57,7 @@
         </div>
     </div>
 
-    @if($order->requires_review && $order->hasReceivedPayment())
+    @if($order->requires_review && $order->hasReceivedPayment() && ! $hasCompletedRefund)
         <div class="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             <p class="font-extrabold">This payment needs review.</p>
             <p class="mt-1 leading-relaxed">{{ $order->metadata['review_reason'] ?? $order->risk_reason ?? 'A provider event did not match this request. Our team has been alerted and will verify the transaction before settling.' }}</p>
@@ -59,8 +66,60 @@
 
     @if($order->status === \App\Enums\OrderStatus::Expired)
         <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <p class="font-extrabold">This request has expired.</p>
-            <p class="mt-1 leading-relaxed">The temporary account is closed. If a transfer arrives after expiry, NARA records it and reviews it rather than discarding it.</p>
+            <p class="font-extrabold">{{ $order->isArchived() ? 'This request has been archived.' : 'This request has expired.' }}</p>
+            <p class="mt-1 leading-relaxed">
+                @if($order->isArchived())
+                    No payment was received before the grace period ended, so the request is now archived. Its financial history is kept for audit. You can create a fresh request at any time.
+                @else
+                    The request has expired, but the account may still receive a transfer for review. You can keep this request alive below to extend the deadline with the same account number.
+                @endif
+            </p>
+        </div>
+    @endif
+
+    @if($order->canBeKeptAlive())
+        @php
+            $extensionsLeft = max(0, $maxExtensions - (int) $order->extension_count);
+            $durationLabel = function (int $hours): string {
+                return match (true) {
+                    $hours % 24 === 0 && $hours >= 24 => ($hours / 24).' day'.($hours === 24 ? '' : 's'),
+                    default => $hours.' hour'.($hours === 1 ? '' : 's'),
+                };
+            };
+        @endphp
+        <div id="keep-alive" class="mt-5 rounded-2xl border border-brand-100 bg-white p-5 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-extrabold text-brand-950">Keep this request alive</h2>
+                    <p class="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">
+                        Choose how long you still need. The same account number stays valid for the extension; no new account is issued.
+                        @if($extensionsLeft > 0)
+                            You can extend this request {{ $extensionsLeft }} more {{ $extensionsLeft === 1 ? 'time' : 'times' }}, up to {{ $maxExtensionDays }} days from today.
+                        @endif
+                    </p>
+                </div>
+                <x-badge tone="amber" :label="'Extensions used: '.(int) $order->extension_count.'/'.$maxExtensions" />
+            </div>
+
+            @if($extensionsLeft > 0)
+                <form method="POST" action="{{ route('orders.keep-alive', ['token' => $managementToken]) }}" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    @csrf
+                    <div class="sm:max-w-xs sm:flex-1">
+                        <label for="keep-alive-hours" class="text-[0.65rem] font-extrabold uppercase tracking-wider text-slate-500">Keep alive for</label>
+                        <select id="keep-alive-hours" name="hours" class="input mt-1" required>
+                            @foreach($keepAliveOptions as $hours)
+                                <option value="{{ $hours }}" @selected($loop->first)>{{ $durationLabel($hours) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Approve and keep alive</button>
+                </form>
+                <p class="mt-2 text-[0.68rem] leading-relaxed text-slate-500">The new account becomes active immediately. Share only the new account number with your payer.</p>
+            @else
+                <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+                    This request has reached its extension limit. Create a new payment request to collect again.
+                </p>
+            @endif
         </div>
     @endif
 
@@ -68,6 +127,13 @@
         <div class="mt-5 rounded-xl border border-brand-100 bg-brand-50 p-4 text-sm text-brand-900">
             <p class="font-extrabold">Settlement complete.</p>
             <p class="mt-1 leading-relaxed">{{ $order->netSettlementMoney()?->format() }} was confirmed as paid to {{ $order->beneficiary->maskedAccountNumber() }}.</p>
+        </div>
+    @endif
+
+    @if($hasCompletedRefund)
+        <div class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+            <p class="font-extrabold">Payment refunded.</p>
+            <p class="mt-1 leading-relaxed">The payment was refunded after review. No settlement was made to the beneficiary.</p>
         </div>
     @endif
 
@@ -84,6 +150,15 @@
                 </div>
 
                 @if($account = $order->virtualAccount)
+                    @if($account->isRetired())
+                        <div class="p-5">
+                            <div class="rounded-xl border border-line bg-canvas p-5">
+                                <p class="text-[0.65rem] font-extrabold uppercase tracking-[0.16em] text-slate-500">Temporary receiving account closed</p>
+                                <p class="mt-2 text-sm font-extrabold text-brand-950">{{ $account->bank_name }} · •••• {{ $account->account_number_last4 }}</p>
+                                <p class="mt-1 text-xs leading-relaxed text-slate-600">This account number is permanently retired and can never be reused. Do not send money to it. If a transfer arrives after closure, NARA records it for review instead of crediting the wrong request.</p>
+                            </div>
+                        </div>
+                    @else
                     <div class="p-5">
                         <div class="rounded-xl bg-brand-900 p-5 text-white">
                             <p class="text-[0.65rem] font-extrabold uppercase tracking-[0.16em] text-brand-100/70">Temporary receiving account</p>
@@ -125,6 +200,7 @@
                             </div>
                         @endif
                     </div>
+                    @endif
                 @else
                     <div class="p-5 text-sm text-slate-600">The collection account could not be generated. Our team has been notified. Do not send money to any account shared outside this page.</div>
                 @endif

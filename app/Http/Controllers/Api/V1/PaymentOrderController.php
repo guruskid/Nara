@@ -265,19 +265,21 @@ class PaymentOrderController extends Controller
         ]);
 
         $amount = blank($validated['amount'] ?? null)
-            ? $order->collectionMoney()
+            ? $order->refundableMoney()
             : Money::fromDecimal((string) $validated['amount'], $order->collection_currency);
 
-        if ($amount->minor <= 0 || $amount->minor > $order->collection_amount_minor) {
-            return response()->json(['message' => 'The refund amount must be greater than zero and no more than the collection.'], 422);
+        $refundable = $order->refundableMoney();
+
+        if ($amount->minor <= 0 || $amount->compareTo($refundable) > 0) {
+            return response()->json(['message' => 'The refund amount must be greater than zero and no more than '.$refundable->format().' after retaining NARA commission.'], 422);
         }
 
         $requested = (int) $order->refunds()
             ->whereIn('status', ['requested', 'pending', 'completed', 'successful'])
             ->sum('amount_minor');
 
-        if ($requested + $amount->minor > $order->collection_amount_minor) {
-            return response()->json(['message' => 'The total requested refunds exceed the collected amount.'], 422);
+        if ($requested + $amount->minor > $refundable->minor) {
+            return response()->json(['message' => 'The total requested refunds exceed the refundable amount after retaining NARA commission.'], 422);
         }
 
         $idempotency = trim((string) $request->header('Idempotency-Key', ''));
