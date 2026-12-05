@@ -13,6 +13,7 @@
     $canReviewKyc = (bool) $user?->canReviewKyc();
     $activeHold = $order->activeSettlementHold();
     $hasCompletedRefund = $order->refunds->contains(fn ($refund): bool => in_array($refund->status, ['completed', 'successful'], true));
+    $showReconciliation = $order->hasReceivedPayment() && ($order->requires_review || $order->paid_at === null) && ! $hasCompletedRefund;
 @endphp
 
 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -41,7 +42,7 @@
     <div class="flex flex-wrap gap-2">
         <a href="{{ route('pay.receipt', ['token' => $order->publicToken()]) }}" target="_blank" class="btn btn-secondary btn-sm">Payer receipt</a>
         <a href="{{ route('pay.show', ['token' => $order->publicToken()]) }}" target="_blank" class="btn btn-secondary btn-sm">Open payer page</a>
-        @if(($order->requires_review || $order->paid_at === null) && ! $hasCompletedRefund)
+        @if($showReconciliation)
             <a href="#reconciliation-decision" class="btn btn-primary btn-sm">Review payment ↓</a>
         @endif
     </div>
@@ -61,7 +62,7 @@
                     <p class="mt-0.5 text-xs opacity-75">{{ $lookup['message'] ?? 'Provider status returned.' }}</p>
                 </div>
             </div>
-            @if(($lookup['status'] ?? null) === 'successful' && ($order->requires_review || $order->paid_at === null) && ! $hasCompletedRefund)
+            @if(($lookup['status'] ?? null) === 'successful' && $showReconciliation)
                 <a href="#reconciliation-decision" class="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-extrabold text-white hover:bg-emerald-800">Continue to approval ↓</a>
             @endif
         </div>
@@ -334,7 +335,7 @@
             </div>
         @endif
 
-        @if(($order->requires_review || $order->paid_at === null) && ! $hasCompletedRefund)
+        @if($showReconciliation)
             <div id="reconciliation-decision" class="scroll-mt-24 rounded-xl border-2 border-brand-200 bg-brand-50/40 p-5 shadow-sm">
                 <h2 class="text-sm font-extrabold text-brand-950">Reconciliation decision</h2>
                 <p class="mt-1 text-[0.68rem] leading-relaxed text-slate-600">This is the approval area for a late or exceptional payment. Accepting performs a fresh provider lookup; NARA will reject the action if the provider does not confirm the amount and currency.</p>

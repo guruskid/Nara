@@ -66,8 +66,13 @@ class AuditVirtualAccounts extends Command
                 ->where(function ($query): void {
                     $query->where('expires_at', '<', now())
                         ->orWhereHas('order', function ($order): void {
-                            $order->whereIn('status', [OrderStatus::Expired->value, OrderStatus::Cancelled->value, OrderStatus::Failed->value])
-                                ->whereNull('paid_at');
+                            $order->whereNull('paid_at')
+                                ->where(function ($inner): void {
+                                    $inner->whereIn('status', [
+                                        OrderStatus::Cancelled->value,
+                                        OrderStatus::Failed->value,
+                                    ])->orWhereNotNull('archived_at');
+                                });
                         });
                 })
                 ->get()

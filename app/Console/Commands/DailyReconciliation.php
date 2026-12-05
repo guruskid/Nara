@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Enums\CollectionStatus;
-use App\Enums\OrderStatus;
 use App\Enums\PayoutStatus;
 use App\Enums\SettlementStatus;
 use App\Models\PaymentOrder;
@@ -66,8 +65,7 @@ class DailyReconciliation extends Command
             ->all();
 
         $reviewOrders = PaymentOrder::query()
-            ->where('requires_review', true)
-            ->orWhere('status', OrderStatus::RequiresReview->value)
+            ->needsReview()
             ->count();
 
         $unknownPayouts = Payout::query()->whereIn('status', [PayoutStatus::Unknown->value, PayoutStatus::Failed->value])->count();

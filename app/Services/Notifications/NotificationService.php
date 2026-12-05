@@ -173,14 +173,56 @@ final class NotificationService
         return $this->alreadySent($order, $template, 'email');
     }
 
+    /**
+     * Detect a permanent SMTP rejection (5xx) so lifecycle commands do not
+     * retry an undeliverable address forever.
+     */
+    public function emailDeliveryFailedPermanently(PaymentOrder $order, string $template): bool
+    {
+        $query = NotificationLog::query()
+            ->where('payment_order_id', $order->id)
+            ->where('template', $template)
+            ->where('channel', 'email')
+            ->where('status', 'failed');
+
+        if ($this->isLifecycleTemplate($template) && $order->payment_expires_at !== null) {
+            $query->where('payload->expires_at', $order->payment_expires_at->format('j M Y, g:ia'));
+        }
+
+        $error = (string) $query->latest('id')->value('error');
+
+        return $error !== '' && preg_match('/got code "5\d{2}"|No Such User|does not exist|domain may not exist/i', $error) === 1;
+    }
+
     private function alreadySent(PaymentOrder $order, string $template, string $channel): bool
     {
-        return NotificationLog::query()
+        $query = NotificationLog::query()
             ->where('payment_order_id', $order->id)
             ->where('template', $template)
             ->where('channel', $channel)
-            ->where('status', 'sent')
-            ->exists();
+            ->where('status', 'sent');
+
+        if ($this->isLifecycleTemplate($template) && $order->payment_expires_at !== null) {
+            // Each expiry/extension cycle has its own deadline, so a notice
+            // from a previous cycle must not suppress the next one.
+            $query->where('payload->expires_at', $order->payment_expires_at->format('j M Y, g:ia'));
+        }
+
+        return $query->exists();
+    }
+
+    /**
+     * Lifecycle notices repeat once per expiry/extension cycle, so an old
+     * send must not suppress the next one.
+     */
+    private function isLifecycleTemplate(string $template): bool
+    {
+        return in_array($template, [
+            'order_expiring',
+            'order_expired',
+            'order_expired_keep_alive',
+            'order_kept_alive',
+        ], true);
     }
 
     /**

@@ -67,7 +67,7 @@ class OrderController extends Controller
         }
 
         if ($request->boolean('review')) {
-            $query->where('requires_review', true);
+            $query->needsReview();
         }
 
         if ($request->has('archived')) {

@@ -116,10 +116,16 @@
                 <a href="{{ route('create.start') }}" class="btn btn-primary btn-sm">Create payment</a>
             </div>
 
-            <button type="button" class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-white text-brand-900 lg:hidden" @click="open = !open" :aria-expanded="open" aria-label="Toggle navigation">
-                <svg x-show="!open" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
-                <svg x-show="open" x-cloak viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg>
-            </button>
+            <div class="flex items-center gap-2 lg:hidden">
+                <a href="{{ route('create.start') }}" class="btn btn-primary btn-sm">
+                    <span class="sm:hidden">Create</span>
+                    <span class="hidden sm:inline">Create payment</span>
+                </a>
+                <button type="button" class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-white text-brand-900" @click="open = !open" :aria-expanded="open" aria-label="Toggle navigation">
+                    <svg x-show="!open" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
+                    <svg x-show="open" x-cloak viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg>
+                </button>
+            </div>
         </div>
 
         <div x-show="open" x-cloak class="border-t border-line bg-canvas lg:hidden">
@@ -139,7 +145,6 @@
                 @elseif(auth()->check())
                     <a href="{{ route('developer.dashboard') }}" class="btn btn-secondary mt-2">Developer dashboard</a>
                 @endif
-                <a href="{{ route('create.start') }}" class="btn btn-primary mt-2">Create payment</a>
             </nav>
         </div>
     </header>

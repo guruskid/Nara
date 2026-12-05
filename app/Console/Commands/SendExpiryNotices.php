@@ -16,7 +16,6 @@ class SendExpiryNotices extends Command
     public function handle(NotificationService $notifications, SettingService $settings): int
     {
         $maxExtensions = $settings->maxExtensions();
-        $graceDays = $settings->expiryGraceDays();
         $options = $settings->keepAliveOptions();
         $sent = 0;
 
@@ -26,7 +25,7 @@ class SendExpiryNotices extends Command
             ->orderBy('payment_expires_at')
             ->limit(max(1, (int) $this->option('limit')))
             ->get()
-            ->each(function (PaymentOrder $order) use ($notifications, $maxExtensions, $options, &$sent): void {
+            ->each(function (PaymentOrder $order) use ($notifications, $settings, $maxExtensions, $options, &$sent): void {
                 if ($order->hasReceivedPayment() || ! $order->canBeKeptAlive()) {
                     return;
                 }
@@ -34,6 +33,13 @@ class SendExpiryNotices extends Command
                 $template = $order->extension_count < $maxExtensions
                     ? 'order_expired_keep_alive'
                     : 'order_expired';
+
+                if ($notifications->emailDeliveryFailedPermanently($order, $template)) {
+                    $order->update(['expiry_notice_sent_at' => now()]);
+                    $this->warn("Skipped {$order->public_reference}: permanent email delivery failure.");
+
+                    return;
+                }
 
                 $notifications->send($order, $template, [
                     'reference' => $order->public_reference,

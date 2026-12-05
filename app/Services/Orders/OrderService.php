@@ -329,6 +329,17 @@ final class OrderService
 
             $locked->update(['status' => OrderStatus::Expired->value]);
 
+            // Keep the same account open through the grace period so a late
+            // transfer is still routed to this request for review instead of
+            // being rejected or credited elsewhere. Archive retires it.
+            $account = $locked->virtualAccount;
+
+            if ($account !== null && $account->retired_at === null) {
+                $account->update([
+                    'expires_at' => now()->addMinutes($this->settings->expiryGraceMinutes()),
+                ]);
+            }
+
             $this->events->record($locked, 'order.expired', 'Payment request expired without a confirmed payment.');
 
             return true;
@@ -338,8 +349,8 @@ final class OrderService
     /**
      * Keep an expired or soon-to-expire request alive.
      *
-     * The previous virtual account is permanently retired and a fresh account
-     * is issued so a recycled provider number can never receive this money.
+     * The same virtual account is reused and its expiry is moved forward, so
+     * the payer can keep using the number they already have.
      */
     public function extend(PaymentOrder $order, int $hours): PaymentOrder
     {

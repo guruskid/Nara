@@ -46,7 +46,7 @@ class DashboardController extends Controller
             'settled' => (clone $orders)->where('status', OrderStatus::Settled->value)->count(),
             'paid_not_settled' => (clone $orders)->whereNotNull('paid_at')->where('status', '!=', OrderStatus::Settled->value)->count(),
             'expired' => (clone $orders)->where('status', OrderStatus::Expired->value)->count(),
-            'review' => (clone $orders)->where('requires_review', true)->count(),
+            'review' => (clone $orders)->needsReview()->count(),
             'pending_payouts' => $applyDate(Payout::query()->whereIn('status', [
                 PayoutStatus::Pending->value, PayoutStatus::Initiated->value,
                 PayoutStatus::Processing->value, PayoutStatus::Unknown->value,
@@ -87,12 +87,7 @@ class DashboardController extends Controller
             ->get();
 
         $oldestReview = PaymentOrder::query()
-            ->where(function ($query): void {
-                $query->where('requires_review', true)
-                    ->orWhere('status', OrderStatus::RequiresReview->value);
-            })
-            ->where('status', '!=', OrderStatus::Expired->value)
-            ->whereNull('archived_at')
+            ->needsReview()
             ->orderBy('updated_at')
             ->first();
 
@@ -102,12 +97,7 @@ class DashboardController extends Controller
 
         $recentOrders = $applyDate(PaymentOrder::query())->latest()->limit(8)->get();
         $exceptions = PaymentOrder::query()
-            ->where(function ($query): void {
-                $query->where('requires_review', true)
-                    ->orWhere('status', OrderStatus::RequiresReview->value);
-            })
-            ->where('status', '!=', OrderStatus::Expired->value)
-            ->whereNull('archived_at')
+            ->needsReview()
             ->latest()
             ->limit(6)
             ->get();

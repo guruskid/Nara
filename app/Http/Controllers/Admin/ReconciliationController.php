@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\OrderStatus;
 use App\Enums\PayoutStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Collection;
@@ -26,8 +25,7 @@ class ReconciliationController extends Controller
     {
         return view('admin.reconciliation.index', [
             'reviewOrders' => PaymentOrder::query()
-                ->where('requires_review', true)
-                ->orWhere('status', OrderStatus::RequiresReview->value)
+                ->needsReview()
                 ->latest()
                 ->paginate(15, ['*'], 'orders_page'),
             'unmatched' => CollectionAttempt::query()

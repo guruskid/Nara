@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
 use App\Models\AdminUser;
+use App\Models\PaymentOrder;
 use App\Models\SettlementHold;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\CreatesNaraOrders;
@@ -78,6 +79,24 @@ class PaymentReviewDisplayTest extends TestCase
             ->assertDontSee('A provider event did not match this request.');
     }
 
+    public function test_needs_review_scope_excludes_expired_and_archived_orders(): void
+    {
+        $result = $this->createNaraOrder(amount: '1000');
+        $order = $result->order;
+
+        $order->update(['requires_review' => true, 'risk_status' => 'review']);
+        $this->assertTrue(PaymentOrder::query()->needsReview()->whereKey($order->id)->exists());
+
+        $order->update(['status' => OrderStatus::Expired->value]);
+        $this->assertFalse(PaymentOrder::query()->needsReview()->whereKey($order->id)->exists());
+
+        $order->update(['status' => OrderStatus::RequiresReview->value]);
+        $this->assertTrue(PaymentOrder::query()->needsReview()->whereKey($order->id)->exists());
+
+        $order->update(['archived_at' => now()]);
+        $this->assertFalse(PaymentOrder::query()->needsReview()->whereKey($order->id)->exists());
+    }
+
     public function test_admin_order_page_shows_and_releases_a_settlement_hold(): void
     {
         $result = $this->createNaraOrder(amount: '1000');
@@ -121,6 +140,46 @@ class PaymentReviewDisplayTest extends TestCase
         $this->assertSame('released', $hold->refresh()->hold_status);
         $this->assertSame('clear', $order->refresh()->risk_status);
         $this->assertSame(0, $order->risk_score);
+    }
+
+    public function test_admin_reconciliation_decision_is_hidden_until_a_payment_is_received(): void
+    {
+        $result = $this->createNaraOrder(amount: '1000');
+        $order = $result->order;
+
+        $order->update([
+            'requires_review' => true,
+            'risk_status' => 'review',
+            'risk_reason' => 'Risk review before payment.',
+        ]);
+
+        $admin = AdminUser::query()->where('role', 'super_admin')->firstOrFail();
+
+        $this->actingAs($admin, 'admin')
+            ->withSession(['admin_mfa_verified' => true])
+            ->get(route('admin.orders.show', $order))
+            ->assertOk()
+            ->assertDontSee('Reconciliation decision')
+            ->assertDontSee('Review payment ↓');
+
+        $order->collections()->create([
+            'provider' => 'sandbox',
+            'provider_transaction_id' => 'txn_decision_'.$order->id,
+            'amount_minor' => 90_000,
+            'amount' => '900.00',
+            'currency' => 'NGN',
+            'transaction_reference' => $order->public_reference,
+            'status' => 'mismatch',
+            'paid_at' => now(),
+        ]);
+
+        $order->update(['status' => OrderStatus::RequiresReview->value]);
+
+        $this->actingAs($admin, 'admin')
+            ->withSession(['admin_mfa_verified' => true])
+            ->get(route('admin.orders.show', $order->refresh()))
+            ->assertOk()
+            ->assertSee('Reconciliation decision');
     }
 
     public function test_review_messages_appear_after_a_mismatched_payment_is_recorded(): void

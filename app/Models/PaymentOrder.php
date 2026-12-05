@@ -410,6 +410,22 @@ class PaymentOrder extends Model
             ->where('payment_expires_at', '<=', now());
     }
 
+    /**
+     * Orders that genuinely need operator attention. Expired unpaid requests
+     * are excluded so they do not clutter review queues while they wait for
+     * the keep-alive grace period to end.
+     */
+    public function scopeNeedsReview(Builder $query): Builder
+    {
+        return $query
+            ->where(function (Builder $query): void {
+                $query->where('requires_review', true)
+                    ->orWhere('status', OrderStatus::RequiresReview->value);
+            })
+            ->where('status', '!=', OrderStatus::Expired->value)
+            ->whereNull('archived_at');
+    }
+
     public static function findBySecureToken(string $token): ?self
     {
         return static::where('secure_token_hash', SecureToken::hash($token))->first();

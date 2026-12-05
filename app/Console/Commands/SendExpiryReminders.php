@@ -24,14 +24,27 @@ class SendExpiryReminders extends Command
             ->limit(200)
             ->get();
 
+        $sent = 0;
+
         foreach ($orders as $order) {
+            if ($notifications->emailDeliveryFailedPermanently($order, 'order_expiring')) {
+                $order->update(['expiry_reminder_sent_at' => now()]);
+                $this->warn("Skipped {$order->public_reference}: permanent email delivery failure.");
+
+                continue;
+            }
+
             $notifications->send($order, 'order_expiring', [
                 'expires_at' => $order->payment_expires_at->format('j M Y, g:ia'),
             ]);
-            $order->update(['expiry_reminder_sent_at' => now()]);
+
+            if ($notifications->emailWasSent($order, 'order_expiring')) {
+                $order->update(['expiry_reminder_sent_at' => now()]);
+                $sent++;
+            }
         }
 
-        $this->info("Sent {$orders->count()} expiry reminder(s).");
+        $this->info("Sent {$sent} expiry reminder(s).");
 
         return self::SUCCESS;
     }

@@ -19,7 +19,6 @@ class ExpireOrders extends Command
     {
         $expired = 0;
         $maxExtensions = $settings->maxExtensions();
-        $graceDays = $settings->expiryGraceDays();
         $options = $settings->keepAliveOptions();
 
         PaymentOrder::query()
