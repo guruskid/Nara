@@ -14,8 +14,12 @@ final class AdminAlertService
      * @param  array<int, string>  $lines
      * @param  array<int, AdminRole|string>  $roles
      */
-    public function send(string $subject, array $lines, array $roles = [AdminRole::SuperAdmin, AdminRole::Finance]): void
-    {
+    public function send(
+        string $subject,
+        array $lines,
+        array $roles = [AdminRole::SuperAdmin, AdminRole::Finance],
+        bool $queue = true,
+    ): void {
         if (! (bool) config('nara.notifications.email_enabled', true)) {
             return;
         }
@@ -52,7 +56,10 @@ final class AdminAlertService
 
         foreach ($recipients as $recipient) {
             try {
-                Mail::to($recipient)->queue(new AdminAlert($subject, $lines));
+                $mailer = Mail::to($recipient);
+                $message = new AdminAlert($subject, $lines);
+
+                $queue ? $mailer->queue($message) : $mailer->send($message);
             } catch (\Throwable $exception) {
                 Log::warning('Admin alert email failed', [
                     'subject' => $subject,

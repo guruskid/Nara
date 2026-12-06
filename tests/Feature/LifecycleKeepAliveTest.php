@@ -7,6 +7,7 @@ use App\Models\NotificationLog;
 use App\Models\PaymentOrder;
 use App\Models\VirtualAccount;
 use App\Services\Orders\OrderService;
+use App\Services\SettingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\Support\CreatesNaraOrders;
@@ -144,6 +145,26 @@ class LifecycleKeepAliveTest extends TestCase
             ->where('template', 'order_expiring')
             ->where('status', 'sent')
             ->count());
+    }
+
+    public function test_expiry_notice_marks_timestamp_when_extensions_are_exhausted(): void
+    {
+        $order = $this->createNaraOrder()->order;
+        app(OrderService::class)->expire($order);
+        $order->refresh()->update([
+            'extension_count' => app(SettingService::class)->maxExtensions(),
+            'expiry_notice_sent_at' => null,
+            'payment_expires_at' => now()->subMinutes(5),
+        ]);
+
+        $this->artisan('nara:expiry-notices')->assertSuccessful();
+
+        $this->assertNotNull($order->refresh()->expiry_notice_sent_at);
+        $this->assertDatabaseHas('notifications', [
+            'payment_order_id' => $order->id,
+            'template' => 'order_expired',
+            'status' => 'sent',
+        ]);
     }
 
     public function test_expired_order_archives_after_grace_period(): void

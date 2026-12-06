@@ -174,6 +174,26 @@ class PhaseSevenTest extends TestCase
             ->assertJsonPath('queue.worker_healthy', true);
     }
 
+    public function test_health_monitor_reports_a_missing_queue_worker(): void
+    {
+        Mail::fake();
+        Cache::flush();
+        Cache::put('nara.scheduler.heartbeat', now()->toIso8601String(), now()->addMinutes(15));
+
+        $this->artisan('nara:monitor-health')->assertFailed();
+    }
+
+    public function test_queue_heartbeat_records_scheduler_and_worker_heartbeats(): void
+    {
+        Mail::fake();
+        Cache::flush();
+
+        $this->artisan('nara:queue-heartbeat')->assertSuccessful();
+
+        $this->assertNotNull(Cache::get('nara.scheduler.heartbeat'));
+        $this->assertNotNull(Cache::get('nara.queue.heartbeat'));
+    }
+
     public function test_health_monitor_succeeds_when_systems_are_healthy(): void
     {
         Mail::fake();

@@ -37,8 +37,7 @@ class SendOrderExpiredNotification implements ShouldQueue
             'keep_alive_options' => $this->settings->keepAliveOptions(),
         ]);
 
-        if ($template === 'order_expired_keep_alive'
-            && $order->expiry_notice_sent_at === null
+        if ($order->expiry_notice_sent_at === null
             && $this->notifications->emailWasSent($order, $template)) {
             $order->update(['expiry_notice_sent_at' => now()]);
         }

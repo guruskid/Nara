@@ -12,6 +12,7 @@ use App\Services\Payments\PaymentProviderManager;
 use App\Services\SettingService;
 use App\Services\Settlement\SettlementCountryService;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -39,6 +40,12 @@ class AppServiceProvider extends ServiceProvider
 
         // Cloudflare Rocket Loader can reorder/defer module scripts (and break Alpine).
         Vite::useScriptTagAttributes(['data-cfasync' => 'false']);
+
+        // `php artisan dev` already runs the queue listener; run the scheduler
+        // alongside it so time-based commands and queued mail both execute.
+        if ($this->app->runningInConsole()) {
+            DevCommands::artisan('schedule:work', 'scheduler');
+        }
 
         if ($this->app->environment('production') && config('nara.force_https', true)) {
             URL::forceScheme('https');

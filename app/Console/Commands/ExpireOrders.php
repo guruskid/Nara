@@ -45,8 +45,7 @@ class ExpireOrders extends Command
                         'keep_alive_options' => $options,
                     ]);
 
-                    if ($template === 'order_expired_keep_alive'
-                        && $refreshed->expiry_notice_sent_at === null
+                    if ($refreshed->expiry_notice_sent_at === null
                         && $notifications->emailWasSent($refreshed, $template)) {
                         $refreshed->update(['expiry_notice_sent_at' => now()]);
                     }

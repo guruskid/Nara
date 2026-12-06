@@ -50,8 +50,7 @@ class SendExpiryNotices extends Command
                     'keep_alive_options' => $options,
                 ]);
 
-                if ($template === 'order_expired_keep_alive'
-                    && $notifications->emailWasSent($order, $template)) {
+                if ($notifications->emailWasSent($order, $template)) {
                     $order->update(['expiry_notice_sent_at' => now()]);
                     $sent++;
                     $this->line("Notified {$order->public_reference}");
