@@ -114,7 +114,7 @@
                     </div>
                     <button type="submit" class="btn btn-primary">Approve and keep alive</button>
                 </form>
-                <p class="mt-2 text-[0.68rem] leading-relaxed text-slate-500">The new account becomes active immediately. Share only the new account number with your payer.</p>
+                <p class="mt-2 text-[0.68rem] leading-relaxed text-slate-500">The same account number becomes active immediately. Keep sharing it with your payer — no new account is issued.</p>
             @else
                 <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
                     This request has reached its extension limit. Create a new payment request to collect again.

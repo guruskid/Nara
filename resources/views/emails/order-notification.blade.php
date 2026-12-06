@@ -59,7 +59,7 @@
                 @case('order_expired_keep_alive')
                     <h1 style="margin:0 0 12px;font-size:23px;line-height:1.25;color:#064E3B;">Your request expired</h1>
                     <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#4b5b53;">Payment request {{ $order->public_reference }} closed without a confirmed payment on {{ $order->payment_expires_at->format('j M Y, g:ia') }}.</p>
-                    <p style="margin:0 0 18px;font-size:14px;line-height:1.65;color:#4b5b53;">Still need to collect? Approve the request and choose how long to keep it alive. We will issue a fresh temporary account because the old account number is permanently closed and can never be reused.</p>
+                    <p style="margin:0 0 18px;font-size:14px;line-height:1.65;color:#4b5b53;">Still need to collect? Approve the request and choose how long to keep it alive. Your existing account number stays valid — no new account is issued.</p>
                     <a href="{{ $data['keep_alive_url'] ?? $order->keepAliveUrl() }}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;padding:13px 22px;border-radius:10px;">Approve and keep alive</a>
                     <p style="margin:18px 0 0;font-size:13px;line-height:1.65;color:#4b5b53;">If you take no action within {{ (isset($data['grace_minutes']) && $data['grace_minutes'] < 1440) ? $data['grace_minutes'].' minutes' : (($data['grace_days'] ?? 7).' days') }}, the request is archived and the account stays closed. If a payer already transferred after expiry, contact support with the bank reference — we record late payments for review instead of discarding them.</p>
                     @break

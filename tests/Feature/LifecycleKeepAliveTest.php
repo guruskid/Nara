@@ -167,6 +167,28 @@ class LifecycleKeepAliveTest extends TestCase
         ]);
     }
 
+    public function test_expiry_email_tells_creator_the_same_account_is_reused(): void
+    {
+        $order = $this->createNaraOrder()->order;
+        app(OrderService::class)->expire($order);
+        $order->refresh();
+
+        $html = view('emails.order-notification', [
+            'subject' => 'Your NARA payment request expired',
+            'template' => 'order_expired_keep_alive',
+            'order' => $order,
+            'data' => [
+                'expires_at' => $order->payment_expires_at->format('j M Y, g:ia'),
+                'grace_days' => 7,
+                'grace_minutes' => 10080,
+                'keep_alive_url' => $order->keepAliveUrl(),
+            ],
+        ])->render();
+
+        $this->assertStringContainsString('existing account number stays valid', $html);
+        $this->assertStringNotContainsString('fresh temporary account', $html);
+    }
+
     public function test_expired_order_archives_after_grace_period(): void
     {
         $order = $this->createNaraOrder()->order;
