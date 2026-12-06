@@ -11,6 +11,13 @@ Schedule::command('nara:daily-reconciliation')->dailyAt('06:00')->withoutOverlap
 Schedule::command('nara:prune-api-logs --days=30')->daily()->withoutOverlapping();
 Schedule::command('nara:alert-failed-jobs')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('nara:queue-heartbeat')->everyMinute()->withoutOverlapping();
+
+// Safety net for single-process setups: if only schedule:work is running,
+// drain queued mail/webhook/settlement jobs instead of leaving them pending.
+Schedule::command('queue:work --queue=default,webhooks,settlements,payouts,notifications --stop-when-empty --max-time=50 --tries=3')
+    ->everyMinute()
+    ->withoutOverlapping();
+
 Schedule::command('nara:monitor-health')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('nara:verify-settings')->hourly()->withoutOverlapping();
 Schedule::command('nara:verify-audit-chain')->dailyAt('01:30')->withoutOverlapping();
