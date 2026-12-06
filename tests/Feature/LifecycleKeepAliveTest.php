@@ -167,6 +167,27 @@ class LifecycleKeepAliveTest extends TestCase
         ]);
     }
 
+    public function test_expired_order_hides_the_account_until_it_is_kept_alive(): void
+    {
+        $result = $this->createNaraOrder();
+        $order = $result->order;
+        $accountNumber = $order->virtualAccount->accountNumber();
+
+        app(OrderService::class)->expire($order);
+        $order->refresh();
+
+        $this->get(route('orders.show', ['token' => $result->managementToken]))
+            ->assertOk()
+            ->assertSee('Temporary receiving account paused')
+            ->assertDontSee($accountNumber);
+
+        app(OrderService::class)->extend($order, 24);
+
+        $this->get(route('orders.show', ['token' => $result->managementToken]))
+            ->assertOk()
+            ->assertSee($accountNumber);
+    }
+
     public function test_expiry_email_tells_creator_the_same_account_is_reused(): void
     {
         $order = $this->createNaraOrder()->order;

@@ -71,7 +71,7 @@
                 @if($order->isArchived())
                     No payment was received before the grace period ended, so the request is now archived. Its financial history is kept for audit. You can create a fresh request at any time.
                 @else
-                    The request has expired, but the account may still receive a transfer for review. You can keep this request alive below to extend the deadline with the same account number.
+                    The request has expired, so its account number is paused and hidden. Keep it alive below to reactivate the same account number. If a payer already sent money, NARA records it for review.
                 @endif
             </p>
         </div>
@@ -156,6 +156,14 @@
                                 <p class="text-[0.65rem] font-extrabold uppercase tracking-[0.16em] text-slate-500">Temporary receiving account closed</p>
                                 <p class="mt-2 text-sm font-extrabold text-brand-950">{{ $account->bank_name }} · •••• {{ $account->account_number_last4 }}</p>
                                 <p class="mt-1 text-xs leading-relaxed text-slate-600">This account number is permanently retired and can never be reused. Do not send money to it. If a transfer arrives after closure, NARA records it for review instead of crediting the wrong request.</p>
+                            </div>
+                        </div>
+                    @elseif($order->status === \App\Enums\OrderStatus::Expired)
+                        <div class="p-5">
+                            <div class="rounded-xl border border-amber-200 bg-amber-50 p-5">
+                                <p class="text-[0.65rem] font-extrabold uppercase tracking-[0.16em] text-amber-700">Temporary receiving account paused</p>
+                                <p class="mt-2 text-sm font-extrabold text-brand-950">Hidden until this request is kept alive</p>
+                                <p class="mt-1 text-xs leading-relaxed text-slate-600">This request expired. Approve a keep-alive above and the same account number becomes active again — no new account is issued. Any transfer already sent to the old number is still recorded for review.</p>
                             </div>
                         </div>
                     @else
