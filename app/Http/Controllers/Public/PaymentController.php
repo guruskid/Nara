@@ -27,6 +27,17 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class PaymentController extends Controller
 {
+    public function short(string $code): RedirectResponse
+    {
+        $order = PaymentOrder::query()->where('share_code', $code)->first();
+
+        if ($order === null) {
+            throw new NotFoundHttpException('Payment request not found.');
+        }
+
+        return redirect()->route('pay.show', ['token' => $order->publicToken()]);
+    }
+
     public function show(Request $request, string $token): View
     {
         $order = $this->resolve($token);
@@ -172,11 +183,25 @@ class PaymentController extends Controller
 
     public function qr(string $token): Response
     {
-        $order = $this->resolve($token);
+        return $this->qrResponse($this->resolve($token));
+    }
 
+    public function qrShort(string $code): Response
+    {
+        $order = PaymentOrder::query()->where('share_code', $code)->first();
+
+        if ($order === null) {
+            throw new NotFoundHttpException('Payment request not found.');
+        }
+
+        return $this->qrResponse($order);
+    }
+
+    private function qrResponse(PaymentOrder $order): Response
+    {
         $result = (new Builder(
             writer: new PngWriter,
-            data: $order->payUrl(),
+            data: $order->shortPayUrl(),
             encoding: new Encoding('UTF-8'),
             errorCorrectionLevel: ErrorCorrectionLevel::Medium,
             size: 520,

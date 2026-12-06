@@ -26,7 +26,7 @@
                         <div style="font-size:20px;font-weight:800;letter-spacing:0.08em;margin-top:2px;">{{ $data['account_number'] ?? '' }}</div>
                     </div>
                     <p style="margin:18px 0 0;font-size:13px;line-height:1.65;color:#4b5b53;">Share the secure payment page:</p>
-                    <a href="{{ $data['pay_url'] ?? $order->payUrl() }}" style="display:inline-block;margin-top:8px;background:#059669;color:#ffffff;text-decoration:none;font-size:13px;font-weight:800;padding:11px 18px;border-radius:10px;">Open payment page</a>
+                    <a href="{{ $data['pay_url'] ?? $order->shortPayUrl() }}" style="display:inline-block;margin-top:8px;background:#059669;color:#ffffff;text-decoration:none;font-size:13px;font-weight:800;padding:11px 18px;border-radius:10px;">Open payment page</a>
                     @break
 
                 @case('payment_received')

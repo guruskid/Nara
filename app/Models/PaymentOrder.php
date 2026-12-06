@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\QueryException;
 
 class PaymentOrder extends Model
 {
@@ -364,6 +365,39 @@ class PaymentOrder extends Model
     public function payUrl(): string
     {
         return route('pay.show', ['token' => $this->publicToken()]);
+    }
+
+    /**
+     * Short, unguessable code used for the shareable payment link.
+     */
+    public function shareCode(): string
+    {
+        if (filled($this->share_code)) {
+            return (string) $this->share_code;
+        }
+
+        try {
+            $this->forceFill(['share_code' => static::generateShareCode()])->saveQuietly();
+        } catch (QueryException) {
+            // Another request generated a code first; use the stored one.
+            $this->refresh();
+        }
+
+        return (string) $this->share_code;
+    }
+
+    public function shortPayUrl(): string
+    {
+        return route('pay.short', ['code' => $this->shareCode()]);
+    }
+
+    public static function generateShareCode(): string
+    {
+        do {
+            $code = SecureToken::generate(12);
+        } while (static::query()->where('share_code', $code)->exists());
+
+        return $code;
     }
 
     public function receiptUrl(): string

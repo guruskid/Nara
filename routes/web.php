@@ -112,6 +112,9 @@ Route::middleware('maintenance')->group(function (): void {
     Route::post('/order/{token}/keep-alive', [OrderController::class, 'keepAlive'])->middleware('throttle:create-order')->name('orders.keep-alive');
     Route::get('/order/{token}/receipt', [OrderController::class, 'receipt'])->name('orders.receipt');
 
+    Route::get('/p/{code}', [PaymentController::class, 'short'])->middleware('throttle:status-poll')->name('pay.short');
+    Route::get('/p/{code}/qr.png', [PaymentController::class, 'qrShort'])->middleware('throttle:status-poll')->name('pay.short.qr');
+
     Route::get('/pay/{token}', [PaymentController::class, 'show'])->name('pay.show');
     Route::post('/pay/{token}/acknowledge', [PaymentController::class, 'acknowledgeProtection'])->middleware('throttle:status-poll')->name('pay.acknowledge');
     Route::get('/pay/{token}/receipt', [PaymentController::class, 'receipt'])->name('pay.receipt');

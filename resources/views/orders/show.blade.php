@@ -219,20 +219,20 @@
                 <p class="mt-1 text-xs text-slate-500">Send this link or the account number. The payer will see the amount, account and live status.</p>
 
                 <div class="mt-4 flex flex-col gap-2 sm:flex-row">
-                    <input class="input flex-1 font-mono text-xs" readonly value="{{ $order->payUrl() }}" aria-label="Payment link">
-                    <button type="button" class="btn btn-primary btn-sm" x-data="copyButton(@js($order->payUrl()))" @click="copy()" x-text="copied ? 'Copied' : 'Copy link'"></button>
+                    <input class="input flex-1 font-mono text-xs" readonly value="{{ $order->shortPayUrl() }}" aria-label="Payment link">
+                    <button type="button" class="btn btn-primary btn-sm" x-data="copyButton(@js($order->shortPayUrl()))" @click="copy()" x-text="copied ? 'Copied' : 'Copy link'"></button>
                 </div>
 
                 @php
-                    $shareText = 'Pay '.$order->collectionMoney()->format().' to '.$order->creator_name.' via NARA: '.$order->payUrl();
+                    $shareText = 'Pay '.$order->collectionMoney()->format().' to '.$order->creator_name.' via NARA: '.$order->shortPayUrl();
                 @endphp
                 <div class="mt-3 flex flex-wrap gap-2">
                     <a href="https://wa.me/?text={{ urlencode($shareText) }}" target="_blank" rel="noopener" class="btn btn-soft btn-sm">Share on WhatsApp</a>
-                    <button type="button" class="btn btn-secondary btn-sm" x-data @click="if (navigator.share) { navigator.share({ title: 'NARA payment request', text: @js($shareText), url: @js($order->payUrl()) }).catch(() => {}); } else { navigator.clipboard.writeText(@js($order->payUrl())); }">Share</button>
+                    <button type="button" class="btn btn-secondary btn-sm" x-data @click="if (navigator.share) { navigator.share({ title: 'NARA payment request', text: @js($shareText), url: @js($order->shortPayUrl()) }).catch(() => {}); } else { navigator.clipboard.writeText(@js($order->shortPayUrl())); }">Share</button>
                 </div>
 
                 <div class="mt-4 flex items-center gap-4 rounded-xl border border-line p-4">
-                    <img src="{{ route('pay.qr', ['token' => $order->publicToken()]) }}" alt="QR code for payment link" class="h-24 w-24 rounded-lg border border-line" loading="lazy">
+                    <img src="{{ route('pay.short.qr', ['code' => $order->shareCode()]) }}" alt="QR code for payment link" class="h-24 w-24 rounded-lg border border-line" loading="lazy">
                     <div>
                         <p class="text-xs font-extrabold text-brand-950">Scan to pay</p>
                         <p class="mt-1 text-xs leading-relaxed text-slate-500">The QR code opens the same secure payment page. The beneficiary account details are never included.</p>

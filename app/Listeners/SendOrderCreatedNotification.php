@@ -20,7 +20,7 @@ class SendOrderCreatedNotification implements ShouldQueue
         $this->notifications->send($order, 'order_created', [
             'account_number' => $account?->accountNumber(),
             'bank_name' => $account?->bank_name,
-            'pay_url' => $order->payUrl(),
+            'pay_url' => $order->shortPayUrl(),
             'expires_at' => $order->payment_expires_at->toDayDateTimeString(),
         ]);
     }

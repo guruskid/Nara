@@ -158,6 +158,7 @@ final class OrderService
             'public_reference' => $reference,
             'public_token_hash' => SecureToken::hash($publicToken),
             'public_token_encrypted' => $publicToken,
+            'share_code' => PaymentOrder::generateShareCode(),
             'secure_token_hash' => SecureToken::hash($managementToken),
             'collection_currency' => $collectionCurrency->value,
             'collection_amount_minor' => $amount?->minor,
